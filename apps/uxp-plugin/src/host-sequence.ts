@@ -1,6 +1,7 @@
-import { text, asTickTime, durationBetween, TRACK_ITEM_LIMIT, type AnyRecord } from "./host-foundation.js";
+import { text, asTickTime, durationBetween, UNBOUNDED_ITEM_LIMIT, type AnyRecord } from "./host-foundation.js";
 import { ppro, sequenceId, activeProject, activeSequence, mutationContext } from "./host-context.js";
 import { trackItems, type ItemEntry } from "./host-items.js";
+import { trackOrderIssues, type OrderedTrackItem } from "./track-item-order.js";
 
 export async function timelineTracks(sequence: any): Promise<AnyRecord[]> {
   const tracks: AnyRecord[] = [];
@@ -86,6 +87,8 @@ export async function sequenceSnapshot(sequence: any, entries?: ItemEntry[]): Pr
   const tracks = await timelineTracks(sequence);
   const captionTrackState = await captionTrackStates(sequence);
   const transitions = await transitionItems(sequence);
+  // Items keep Premiere's API order; displaced clips may play black (track-item-order.ts).
+  const orderIssues = trackOrderIssues(items as unknown as OrderedTrackItem[]);
   return {
     id: await sequenceId(sequence),
     name: text(sequence.name),
@@ -97,9 +100,10 @@ export async function sequenceSnapshot(sequence: any, entries?: ItemEntry[]): Pr
     audioTracks: Number(await sequence.getAudioTrackCount()),
     captionTracks: Number(await sequence.getCaptionTrackCount()),
     captionTrackStates: captionTrackState,
-    itemLimit: TRACK_ITEM_LIMIT,
-    itemsTruncated: items.length >= TRACK_ITEM_LIMIT,
+    itemLimit: UNBOUNDED_ITEM_LIMIT,
+    itemsTruncated: false,
     items,
+    ...(orderIssues.length ? { trackOrderIssues: orderIssues } : {}),
     tracks,
     transitions,
   };
@@ -115,6 +119,8 @@ export async function targetSequenceSnapshot(args:AnyRecord):Promise<AnyRecord>{
   return sequenceSnapshot((await mutationContext(args)).sequence);
 }
 
+/** Content equality is order-free: a clone lists each track in time order even
+ * when the source's API list is displaced (track-item-order.ts). */
 export function sequenceContentSignature(snapshot: AnyRecord): string {
   return JSON.stringify({
     width: snapshot.width,
@@ -133,6 +139,6 @@ export function sequenceContentSignature(snapshot: AnyRecord): string {
       outPoint: item.outPoint,
       disabled: item.disabled,
       projectItemId: item.projectItemId,
-    })),
+    })).map((item: AnyRecord) => JSON.stringify(item)).sort(),
   });
 }

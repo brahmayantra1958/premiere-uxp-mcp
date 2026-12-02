@@ -11,7 +11,7 @@
 
 ## 조회와 실행
 - 전체 스냅샷은 전체 증거가 필요한 경우에만 쓴다. query_timeline 기본 20/최대 100, 효과 또는 소스 메타데이터 포함 시 최대 20이다. query_media 최대 100이다.
-- hasMore/scanTruncated를 확인하고 각 도구의 cursor/offset을 따른다. 빈 truncated 결과는 대상 부재의 증거가 아니다.
+- hasMore를 확인하고 각 도구의 cursor/offset을 따른다. 2026-11-16부터 읽기는 개수 상한 없이 끝까지 읽으므로 scanTruncated·truncated·itemsTruncated·projectItemsTruncated는 늘 false다(호환용으로 남긴 필드). 빈 페이지 하나는 대상 부재의 증거가 아니다.
 - 이동·분할 뒤 ID, 효과 삽입·삭제 뒤 index, 편집 뒤 페이지 cursor를 갱신한다. prepare_*는 편집을 실행하지 않는다.
 - 같은 효과의 여러 값은 한 parameters 배열을 쓴다. 기존 키가 있으면 keyframe 도구를 쓴다.
 - native 쓰기는 직렬 실행한다. effect/track job을 한 번 제출하고 event를 기다린 뒤 cached terminal receipt를 읽는다. 실행 중 별도 호스트 조회·편집을 겹치지 않는다.

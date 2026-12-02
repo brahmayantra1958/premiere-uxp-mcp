@@ -226,8 +226,8 @@ it('refuses non-frame-aligned offsets before dispatch and accepts exact native N
   await expect(f.run([1])).rejects.toThrow('nearest frame');expect(f.created).toBe(0);
   const result=await f.run([24/rate,25/rate]);expect(result.status).toBe('pass');expect(result.hostResult.completedClones).toBe(2);
 });
-it('does not start from an incomplete timeline or overwrite a later batch source',async()=>{
-  const incomplete=fixture('truncated');await expect(incomplete.run()).rejects.toThrow('complete timeline snapshot');expect(incomplete.created).toBe(0);
+// Timeline reads have no count cap since 2026-11-16, so a snapshot is never truncated.
+it('does not overwrite a later batch source',async()=>{
   const f=fixture('later-source');await expect(f.runClones([
     {trackItemId:'video:4:0:',timeOffsetSeconds:2,videoTrackOffset:-2},
     {trackItemId:'video:2:508032000000:',timeOffsetSeconds:3,videoTrackOffset:-2},

@@ -20,4 +20,7 @@ fi
 verify "$archive" || { echo 'Node archive checksum mismatch' >&2; exit 1; }
 node="$directory/node-v$version-darwin-$arch/bin/node"
 if [ ! -x "$node" ]; then tar -xzf "$archive" -C "$directory"; fi
+if [ "$#" -eq 0 ]; then
+  exec "$node" installer/gui.mjs
+fi
 exec "$node" installer/install.mjs "$@"

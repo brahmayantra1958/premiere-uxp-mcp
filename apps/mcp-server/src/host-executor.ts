@@ -5,7 +5,7 @@ import {leaseOwner} from './receipt-store.js';
 import {prepareHostMutation} from './host-mutation-plan.js';
 import {assertFreshArtifacts,verifyCreatedFiles} from './operation-artifacts.js';
 import { randomUUID } from "node:crypto";
-import type { BridgeRequest, EditPlan, OperationReceipt } from "@premiere-uxp/contracts";
+import type { BridgeClientAgent, BridgeRequest, EditPlan, OperationReceipt } from "@premiere-uxp/contracts";
 import { capabilitySetSchema, projectSnapshotSchema } from "@premiere-uxp/contracts";
 import type { AuditLog, ReceiptStore } from "./audit.js";
 import type { HostBridge } from "./bridge-port.js";
@@ -22,19 +22,34 @@ import {transportFailure} from './bridge-transport.js';
 import {assessRejectedTrackStateRecovery} from './track-state-recovery.js';
 import {assessAudioEffectAddRecovery} from './effect-add-recovery.js';
 import {assessPlacementRecovery} from './placement-recovery.js';
-import {PROJECT_OPEN_TIMEOUT_MS,EFFECT_PROOF_TIMEOUT_MS,HOST_PLANNED_EFFECTS} from './host-command-policy.js';
+import {PROJECT_OPEN_TIMEOUT_MS,EFFECT_PROOF_TIMEOUT_MS,EXPORT_TIMEOUT_MS,HOST_PLANNED_EFFECTS,batchTimeoutMs} from './host-command-policy.js';
 export {PROJECT_OPEN_TIMEOUT_MS,EFFECT_PROOF_TIMEOUT_MS} from './host-command-policy.js';
 
 /** Serialized mutation owner: lease, dispatch, postconditions and durable
  * receipts remain ordered here. Planning, file effects and pure receipt
  * projection have separate owners; none can release this execution's lease. */
+export function classifyMcpClientAgent(rawName?: string): BridgeClientAgent | undefined {
+  const normalized = String(rawName ?? "").trim();
+  if (!normalized || normalized === "unknown MCP client") return undefined;
+  if (/codex|openai|chatgpt/i.test(normalized)) return "codex";
+  if (/claude|anthropic/i.test(normalized)) return "claude";
+  if (/gemini|antigravity|\bagy\b/i.test(normalized)) return "gemini";
+  return "other";
+}
+
 export class HostExecutor {
+  private clientNameProvider: (() => string | undefined) | undefined;
+
   constructor(
     private readonly bridge: HostBridge,
     private readonly audit: AuditLog,
     private readonly receipts: ReceiptStore,
     private readonly defaultTimeoutMs: number,
   ) {}
+
+  setClientNameProvider(provider: () => string | undefined): void {
+    this.clientNameProvider = provider;
+  }
 
   async inspectMutationRecovery(){
     const lease=await this.receipts.inspectRecovery();if(!lease)return {status:'pass',quarantined:false};
@@ -368,7 +383,7 @@ export class HostExecutor {
   async mutateLocal(
     command: string,
     args: Record<string, unknown>,
-    action: () => Promise<{ status: OperationReceipt["status"]; result: unknown; changedFiles?: string[]; errors?: string[] }>,
+    action: () => Promise<{ status: OperationReceipt["status"]; result: unknown; changedFiles?: string[]; errors?: string[]; before?: unknown; after?: unknown; recovery?: string }>,
     requestedId?: string,
   ): Promise<OperationReceipt> {
     const id = requestedId || randomUUID();
@@ -379,7 +394,7 @@ export class HostExecutor {
 
   private async performLocalMutation(
     command: string, args: Record<string, unknown>,
-    action: () => Promise<{ status: OperationReceipt["status"]; result: unknown; changedFiles?: string[]; errors?: string[] }>,
+    action: () => Promise<{ status: OperationReceipt["status"]; result: unknown; changedFiles?: string[]; errors?: string[]; before?: unknown; after?: unknown; recovery?: string }>,
     commandId: string,
   ): Promise<OperationReceipt> {
     const fingerprint = createOperationFingerprint(command, args);
@@ -405,6 +420,9 @@ export class HostExecutor {
         requestFingerprint: fingerprint,
         status: outcome.status,
         hostResult: outcome.result,
+        ...(outcome.before === undefined ? {} : { before: outcome.before }),
+        ...(outcome.after === undefined ? {} : { after: outcome.after }),
+        ...(outcome.recovery === undefined ? {} : { recovery: outcome.recovery }),
         changedFiles: outcome.changedFiles ?? [],
         errors: outcome.errors ?? [],
         startedAt,
@@ -440,11 +458,23 @@ export class HostExecutor {
   }
 
   private request(command: string, args: Record<string, unknown>, id: string = randomUUID(), timeoutMs = this.defaultTimeoutMs): BridgeRequest {
-    // Source-track cloning can commit and prove the whole timeline per item.
-    // The bounded 16..115s floor never lowers a larger configured/internal budget.
-    if(command==='clone_clips'&&Array.isArray(args.clones)&&args.clones.length>=1&&args.clones.length<=100)
-      timeoutMs=Math.max(timeoutMs,15_000+args.clones.length*1_000);
+    // Source-track cloning commits and proves the whole timeline per item, and
+    // every batch command handles all items in one host command (no count caps
+    // since 2026-11-16): the budget scales with the item count and never lowers
+    // a larger configured/internal budget (host-command-policy.ts).
+    const batch=batchTimeoutMs(command,args);
+    if(batch!==undefined)timeoutMs=Math.max(timeoutMs,batch);
+    // Encoding finishes inside the call; waiting the default 15 s abandoned it.
+    if(command==='export_sequence')timeoutMs=Math.max(timeoutMs,EXPORT_TIMEOUT_MS);
     const effectProof=HOST_PLANNED_EFFECTS.has(command)||command==='get_effect_values'||command==='set_effect_disclosure';
-    return { version: 1, id, command, args, timeoutMs:effectProof?Math.max(timeoutMs,EFFECT_PROOF_TIMEOUT_MS):timeoutMs };
+    const agentClient = classifyMcpClientAgent(this.clientNameProvider?.());
+    return {
+      version: 1,
+      id,
+      command,
+      args,
+      timeoutMs: effectProof ? Math.max(timeoutMs, EFFECT_PROOF_TIMEOUT_MS) : timeoutMs,
+      ...(agentClient ? { agentClient } : {}),
+    };
   }
 }

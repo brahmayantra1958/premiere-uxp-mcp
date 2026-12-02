@@ -23,7 +23,7 @@ export async function inspectCaptionTrack(args:AnyRecord) {
   if(args.expectedTrackId!==undefined&&String(track.id)!==String(args.expectedTrackId))throw Error('CAPTION_TRACK_ID_CHANGED');
   if(args.expectedTrackName!==undefined&&text(track.name)!==args.expectedTrackName)throw Error('CAPTION_TRACK_NAME_CHANGED');
   const raw=await track.getTrackItems(ppro.Constants.TrackItemType.CLIP,false);
-  if(!Array.isArray(raw)||raw.length>10000)throw Error('CAPTION_COLLECTION_UNVERIFIED');
+  if(!Array.isArray(raw))throw Error('CAPTION_COLLECTION_UNVERIFIED');
   const items:AnyRecord[]=[],errors:string[]=[];
   for(let i=0;i<raw.length;i++) {
     const start=await raw[i].getStartTime(),end=await raw[i].getEndTime();
@@ -37,7 +37,7 @@ export async function inspectCaptionTrack(args:AnyRecord) {
     let selectedCaptions=items.filter(i=>i.selected).length,scanned=raw.length;
     for(let t=0;t<count;t++)if(t!==index){
       const other=await (await sequence.getCaptionTrack(t)).getTrackItems(ppro.Constants.TrackItemType.CLIP,false);
-      scanned+=other.length;if(scanned>10000)throw Error('CAPTION_SELECTION_SCAN_LIMIT');
+      scanned+=other.length;
       for(const item of other)if(await item.getIsSelected())selectedCaptions++;
     }
     const av=await (await sequence.getSelection()).getTrackItems();

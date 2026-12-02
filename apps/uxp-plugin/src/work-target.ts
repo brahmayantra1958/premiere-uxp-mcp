@@ -4,7 +4,7 @@ export type WorkTarget = {
   status: "pass" | "partial"; phase: "before_command" | "after_read" | "after_command";
   projectId: string; sequenceId: string; sequenceName: string;
   tracks: WorkTrack[]; itemIds: string[];
-  playhead: { ticks: string; seconds: number }; requestedSeconds?: number;
+  playhead: { ticks: string; seconds: number }; frameTicks?: string | undefined; requestedSeconds?: number;
   sequenceActivation: "pass"; playheadReadback: "pass"; clipSelection: "pass" | "preserved";
   trackTargeting: "pass" | "preserved" | "unsupported"; trackTargetingReason: string;
   trackTargetingReadback?: Record<string, unknown>;

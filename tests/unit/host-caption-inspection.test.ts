@@ -36,11 +36,13 @@ describe('live caption inspector',()=>{
     expect(result.selection).toEqual({selectedCaptions:2,selectedOtherItems:1,scannedCaptions:3});
     expect(result.contentDispatched).toBe(false);
   });
-  it('bounds the cross-track selection scan before reading an oversized other track',async()=>{
-    const inspectOther=vi.fn();
+  it('scans every caption on other tracks with no count cap (2026-11-16)',async()=>{
+    const inspectOther=vi.fn(async()=>false);
     const tracks=[{id:7,name:'captions',getTrackItems:async()=>[],isMuted:async()=>false},{getTrackItems:async()=>Array(10001).fill({getIsSelected:inspectOther})}];
-    f.context={project:{guid:'p',path:'C:/p.prproj'},sequence:{name:'s',getCaptionTrackCount:async()=>2,getTimebase:async()=> '10',getCaptionTrack:async(i:number)=>tracks[i]}};
-    await expect(inspectCaptionTrack({expectedProjectId:'p',expectedSequenceId:'s',trackIndex:0,inspectSelection:true})).rejects.toThrow('CAPTION_SELECTION_SCAN_LIMIT');
-    expect(inspectOther).not.toHaveBeenCalled();
+    f.context={project:{guid:'p',path:'C:/p.prproj'},sequence:{name:'s',getCaptionTrackCount:async()=>2,getTimebase:async()=> '10',getCaptionTrack:async(i:number)=>tracks[i],
+      getSelection:async()=>({getTrackItems:async()=>[]})}};
+    const result=await inspectCaptionTrack({expectedProjectId:'p',expectedSequenceId:'s',trackIndex:0,inspectSelection:true});
+    expect(result.selection).toMatchObject({selectedCaptions:0,selectedOtherItems:0,scannedCaptions:10001});
+    expect(inspectOther).toHaveBeenCalledTimes(10001);
   });
 });

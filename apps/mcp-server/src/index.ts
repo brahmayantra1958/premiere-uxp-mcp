@@ -43,6 +43,7 @@ async function main(): Promise<void> {
   const server = new McpServer({ name: "premiere-uxp", version: guidance.serverVersion }, {instructions: guidance.instructions});
   guidance.register(server);
   receipts.setClientNameProvider(() => server.server.getClientVersion()?.name ?? 'unknown MCP client');
+  executor.setClientNameProvider(() => server.server.getClientVersion()?.name);
   registerTools(server, bridge, executor, new PathPolicy(mediaRoots, { settingsPath, mediaReadExtensions: mediaExtensions }), segmentation);
 
   const shutdown = async () => {

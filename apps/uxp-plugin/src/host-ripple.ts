@@ -15,7 +15,7 @@ export async function inspectRippleCapabilities(args:AnyRecord) {
   for(let trackIndex=0;trackIndex<count;trackIndex++) {
     const track=await sequence.getCaptionTrack(trackIndex);
     const items=await track.getTrackItems(ppro.Constants.TrackItemType.CLIP,false);
-    if(!Array.isArray(items)||items.length>1000)throw Error('RIPPLE_CAPTION_COLLECTION_UNVERIFIED');
+    if(!Array.isArray(items))throw Error('RIPPLE_CAPTION_COLLECTION_UNVERIFIED');
     const samples:AnyRecord[]=[];
     for(let i=0;i<Math.min(items.length,3);i++) {
       const raw=items[i],available=Object.fromEntries(methods.map(key=>[key,typeof raw?.[key]==='function']));
@@ -77,7 +77,7 @@ async function readRippleData(context:Context,startSeconds:number):Promise<Entry
   const count=Number(await context.sequence.getCaptionTrackCount());
   for(let trackIndex=0;trackIndex<count;trackIndex++) {
     const track=await context.sequence.getCaptionTrack(trackIndex),items=await track.getTrackItems(ppro.Constants.TrackItemType.CLIP,false);
-    if(!Array.isArray(items)||items.length>1000)throw Error('RIPPLE_CAPTION_COLLECTION_UNVERIFIED');
+    if(!Array.isArray(items))throw Error('RIPPLE_CAPTION_COLLECTION_UNVERIFIED');
     for(let index=0;index<items.length;index++) {
       const raw=items[index],start=asTickTime(await raw.getStartTime()),end=asTickTime(await raw.getEndTime());
       if(end.seconds<=startSeconds)continue;

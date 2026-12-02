@@ -6,6 +6,14 @@ function canonical(value:unknown):unknown{
   return value;
 }
 type Entry={command:string;fingerprint:string;response?:BridgeResponse;queueState?:QueueState;progress?:HostProgressRecorder};
+/** Reads return content, not edit evidence: recovery and archive inspect only
+ * mutation IDs. Keeping their responses held up to 200 results in Premiere's
+ * process, about 18 full 6.8 MB project snapshots in a place/move loop
+ * (2026-11-14). A finished read is released, so a repeated read ID simply
+ * runs again. inspect_native_masks is excluded: the server leases it. */
+function releasedOnCompletion(command:string):boolean{
+  return command==='premiere_ping'||(/^(get|inspect|query|read)_/.test(command)&&command!=='inspect_native_masks');
+}
 /** Session-local execution evidence, not a replay queue. It can prove a late
  * terminal response, but a panel reload or evicted entry remains unknown. */
 export class CommandExecutionLedger{
@@ -21,7 +29,9 @@ export class CommandExecutionLedger{
     this.entries.set(request.id,entry);return undefined;
   }
   complete(response:BridgeResponse):void{
-    const entry=this.entries.get(response.id);if(!entry)throw Error('HOST_EXECUTION_UNKNOWN');entry.response=response;
+    const entry=this.entries.get(response.id);if(!entry)throw Error('HOST_EXECUTION_UNKNOWN');
+    if(releasedOnCompletion(entry.command)){this.entries.delete(response.id);return;}
+    entry.response=response;
     while(this.entries.size>200){const oldest=[...this.entries].find(([,v])=>!!v.response);if(!oldest)break;this.entries.delete(oldest[0]);}
   }
   inspect(ids:unknown){

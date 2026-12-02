@@ -36,7 +36,7 @@ export async function trackLocks(operation: 'read_track_locks' | 'set_track_lock
     const { sequence } = await mutationContext(args);
     const tracks = await trackIdentities(sequence);
     const edits: Edit[] = operation === 'set_track_locks' ? args.edits : [];
-    if (!Array.isArray(edits) || edits.length > 128 || (operation === 'set_track_locks' && edits.length === 0)) throw Error('INVALID_TRACK_LOCK_EDITS');
+    if (!Array.isArray(edits) || (operation === 'set_track_locks' && edits.length === 0)) throw Error('INVALID_TRACK_LOCK_EDITS');
     const keys = new Set<string>();
     for (const edit of edits) {
       const identity = tracks[edit.mediaType]?.[edit.trackIndex];

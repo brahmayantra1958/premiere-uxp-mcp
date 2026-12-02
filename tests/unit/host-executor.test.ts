@@ -40,7 +40,7 @@ describe("HostExecutor readback and idempotency", () => {
     await expect(host.read('set_effect_values',args,{readPurpose:'job_preservation'})).rejects.toThrow('INVALID_INTERNAL_READ_PURPOSE');
     expect(requests).toHaveLength(2);
   });
-  it.each(['clone_clips','remove_clips','insert_mogrt_caption'])('keeps native evidence and receipts without an unused project plan: %s',async command=>{
+  it.each(['clone_clips','remove_clips','insert_mogrt_caption','move_clips'])('keeps native evidence and receipts without an unused project plan: %s',async command=>{
     const directory=await freshTestDirectory('host-owned-preflight'),store=new ReceiptStore(path.join(directory,'receipts.json')),requests:BridgeRequest[]=[];
     const bridge={async call(request:BridgeRequest):Promise<BridgeResponse>{requests.push(request);return {version:1,id:request.id,ok:true,durationMs:1,result:{status:'fail',errors:['Native readback mismatch'],before:{count:1},after:{count:2}}};}} as UxpBridgeServer;
     const host=new HostExecutor(bridge,new AuditLog(path.join(directory,'audit.jsonl')),store,1000);
@@ -51,7 +51,7 @@ describe("HostExecutor readback and idempotency", () => {
     expect(await store.inspectRecovery()).toBeDefined();
     expect(await host.mutate(command,args,'one')).toEqual(receipt);expect(requests).toHaveLength(1);
   });
-  it.each(['clone_clips','remove_clips','insert_mogrt_caption'])('rejects missing sequence identity before host-owned preflight: %s',async command=>{
+  it.each(['clone_clips','remove_clips','insert_mogrt_caption','move_clips'])('rejects missing sequence identity before host-owned preflight: %s',async command=>{
     const directory=await freshTestDirectory('missing-edit-pins'),store=new ReceiptStore(path.join(directory,'receipts.json'));let calls=0;
     const bridge={async call(){calls++;throw Error('must not dispatch');}} as unknown as UxpBridgeServer;
     const host=new HostExecutor(bridge,new AuditLog(path.join(directory,'audit.jsonl')),store,1000);
@@ -264,7 +264,8 @@ describe("HostExecutor readback and idempotency", () => {
       new ReceiptStore(path.join(directory, "receipts.json")),
       1_000,
     );
-    await expect(executor.mutate("duplicate_working_sequence", { name: "WORKING__test" }, "unsupported-id")).resolves.toMatchObject({
+    // Exact pins are required since duplicate_working_sequence skips the planning read (2026-11-16).
+    await expect(executor.mutate("duplicate_working_sequence", { expectedProjectId: "p", expectedSequenceId: "s", name: "WORKING__test" }, "unsupported-id")).resolves.toMatchObject({
       status: "unsupported",
       errors: ["UNSUPPORTED_API: Sequence.createCloneAction is unavailable"],
     });

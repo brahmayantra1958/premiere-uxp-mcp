@@ -16,7 +16,7 @@ export function registerCaptionReadTools(server:McpServer,host:HostExecutor,path
     description:'PREVIEW ONLY in this version: guarded before/after diff for existing caption text/timing, using the last-saved fingerprint and item index. conflictPolicy abort/skip controls the plan only. Does not detect unsaved user text edits; dryRun=false returns UNSUPPORTED with appliedItems=0. Native text/style-preserving mutation, add/delete/split/merge and stable live cue IDs are unavailable. Never creates a replacement track, saves or patches .prproj.',
     inputSchema:{...target,expectedFingerprint:z.string().min(1),dryRun:z.boolean().default(true),conflictPolicy:z.enum(['abort','skip']).default('abort'),
       items:z.array(z.object({itemIndex:z.number().int().nonnegative(),expectedStartTicks:z.string().regex(/^\d+$/),expectedText:z.string().optional(),expectedTextSha256:z.string().regex(/^[0-9a-f]{64}$/).optional(),
-        newText:z.string().optional(),newStartTicks:z.string().regex(/^\d+$/).optional(),newEndTicks:z.string().regex(/^\d+$/).optional()}).refine(e=>e.expectedText!==undefined||e.expectedTextSha256!==undefined,'expectedText or expectedTextSha256 is required')).min(1).max(1000)},
+        newText:z.string().optional(),newStartTicks:z.string().regex(/^\d+$/).optional(),newEndTicks:z.string().regex(/^\d+$/).optional()}).refine(e=>e.expectedText!==undefined||e.expectedTextSha256!==undefined,'expectedText or expectedTextSha256 is required')).min(1)},
     annotations:{readOnlyHint:true}
   },async args=>{try{return result(captionItemDiff(await inspectCaption(host,args),args));}catch(e){return failure(e);}});
   server.registerTool('apply_srt_to_caption_track',{

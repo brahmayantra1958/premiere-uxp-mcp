@@ -48,20 +48,20 @@ it('also covers internal mutate calls, respecting longer options and raising sho
   expect(f.requests.map(request=>request.timeoutMs)).toEqual([66_000,180_000]);
 });
 
-it('keeps existing 1..100 input bounds and exposes no caller-controlled timeout',async()=>{
-  const f=await fixture();expect(f.schema.safeParse(f.args(0)).success).toBe(false);expect(f.schema.safeParse(f.args(101)).success).toBe(false);
+it('accepts any non-empty clone count (no cap since 2026-11-16) and exposes no caller-controlled timeout',async()=>{
+  const f=await fixture();expect(f.schema.safeParse(f.args(0)).success).toBe(false);expect(f.schema.safeParse(f.args(101)).success).toBe(true);
   expect(f.requests).toEqual([]);expect(f.tool.config.inputSchema).not.toHaveProperty('timeoutMs');
   const input=f.schema.parse({...f.args(51),timeoutMs:1,timeout:999999999});await f.tool.handler(input);
   expect(f.requests[0]?.args).not.toHaveProperty('timeoutMs');expect(f.requests[0]?.args).not.toHaveProperty('timeout');
   expect(f.requests[0]?.timeoutMs).toBe(66_000);
 });
 
-it('does not derive an unbounded timeout from invalid internal clone counts',async()=>{
+it('scales clone budgets past 100 but never beyond the 300 s bridge deadline or from non-arrays',async()=>{
   const f=await fixture();
-  for(const clones of [[],Array.from({length:101},()=>({})),{length:1000000},undefined]){
+  for(const clones of [[],Array.from({length:101},()=>({})),Array.from({length:1000},()=>({})),{length:1000000},undefined]){
     await f.host.mutate('clone_clips',{expectedProjectId:'p',expectedSequenceId:'s',clones},randomUUID());
   }
-  expect(f.requests.map(request=>request.timeoutMs)).toEqual([15_000,15_000,15_000,15_000]);
+  expect(f.requests.map(request=>request.timeoutMs)).toEqual([15_000,116_000,300_000,15_000,15_000]);
 });
 
 it('keeps other commands at the original15s default and leaves the effect floor unchanged',async()=>{

@@ -4,6 +4,8 @@ import console from 'node:console';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath,URL} from 'node:url';
 import {readJson,writeJson} from './lib.mjs';
+import {captureAutomaticErrorReport} from './error-report.mjs';
+import {saveRepairPrompt} from './agent-repair.mjs';
 
 export function verifyConnection(result,{root,panelVersion}) {
   if(result?.status!=='ready')throw Error('Premiere connection is not ready');
@@ -23,7 +25,12 @@ export function connectInstallation({root,node=process.execPath}) {
     const result=JSON.parse(executed.stdout);
     const verified=verifyConnection(result,{root,panelVersion:readJson(path.join(root,'apps/uxp-plugin/package.json')).version});
     writeJson(receiptFile,verified);return verified;
-  } catch(error) {writeJson(receiptFile,{status:'FAILED',editing:'UNVERIFIED',error:String(error)});throw error;}
+  } catch(error) {
+    const captured=captureAutomaticErrorReport({root,phase:'connect',error:String(error)});
+    try { saveRepairPrompt(root,{phase:'connect',status:'failed',errorMessage:String(error)}); } catch { /* ignore */ }
+    writeJson(receiptFile,{status:'FAILED',editing:'UNVERIFIED',error:String(error),...(captured?{errorReportId:captured.reportId}:{})});
+    throw error;
+  }
 }
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

@@ -1,11 +1,12 @@
 # 배포 스킬
-정본은 이 저장소의 아래 네 폴더다. [bundle manifest](bundle.json)는 파일·resource 경로와 버전을 선언하고 release의 guidance-manifest.json은 실제 SHA-256을 기록한다.
+정본은 이 저장소의 아래 다섯 폴더다. [bundle manifest](bundle.json)는 파일·resource 경로와 버전을 선언하고 release의 guidance-manifest.json은 실제 SHA-256을 기록한다.
 
 | 스킬 | 역할 |
 |---|---|
 | [USER-video-edit-premiere](USER-video-edit-premiere/SKILL.md) | 실제 MCP 편집, 기능별 reference 선택 |
 | [USER-video-preserve-editability-premiere](USER-video-preserve-editability-premiere/SKILL.md) | 원본 타이밍·사운드·후속 편집 보존 |
 | [USER-premiere-connect-recover](USER-premiere-connect-recover/SKILL.md) | 첫 설치·설정, 연결·프로필·배포·Reload·helper·불확실 실행 |
+| [USER-premiere-fix-errors-git](USER-premiere-fix-errors-git/SKILL.md) | 설치·실행 오류 로컬 수리 후 에이전트 앱에서 Git 리포트·브랜치 푸시 여부 확인 |
 | [USER-computer-use-manage-memory](USER-computer-use-manage-memory/SKILL.md) | 실제 UI 작업 중에만 활성화·정리 |
 
 <a id="install"></a>
@@ -31,12 +32,12 @@ premiere_skills='/absolute/path/to/your/skills'
 "$premiere_node" ./installer/install-skills.mjs --target "$premiere_skills" --apply
 ```
 
-첫 명령은 변경 계획이다. apply는 선택한 네 폴더만 설치하며 기존 내용을 설치의 artifacts/skill-install-backups에 보존한다.
+첫 명령은 변경 계획이다. apply는 선택한 다섯 폴더만 설치하며 기존 내용을 설치의 artifacts/skill-install-backups에 보존한다.
 처음 만나는 다른 내용의 파일은 충돌로 남긴다. 비교 후 교체가 요청된 경우에만 --replace-existing을 명시한다.
 관리 manifest의 직전 해시와 다른 로컬 변경도 같은 충돌 규칙을 따른다. 다른 스킬·설정·앱은 수정하지 않는다.
 본문과 references 전체를 함께 설치한다. 모든 스킬 링크는 폴더 안에서 해결되며 개발 PC 절대경로에 의존하지 않는다.
 
-설치 후 클라이언트의 스킬 목록을 갱신하고 새 대화에서 네 이름과 description을 확인한다. 설치 경로가 맞아도 이미 시작된 대화의 스킬 목록은 이전 상태일 수 있다. MCP 재연결은 서버 지침 갱신이고 UDT Reload는 패널 갱신이므로 개인 스킬 갱신과 구분한다. 개인 스킬을 지원하지 않는 클라이언트는 `premiere://guide/operate`, `connect-recover`, `setup-checks`, `reload-checks` 등 같은 동봉 문서를 resources/list/read로 읽는다.
+설치 후 클라이언트의 스킬 목록을 갱신하고 새 대화에서 다섯 이름과 description을 확인한다. 설치 경로가 맞아도 이미 시작된 대화의 스킬 목록은 이전 상태일 수 있다. MCP 재연결은 서버 지침 갱신이고 UDT Reload는 패널 갱신이므로 개인 스킬 갱신과 구분한다. 개인 스킬을 지원하지 않는 클라이언트는 `premiere://guide/operate`, `connect-recover`, `fix-errors-git`, `setup-checks`, `reload-checks` 등 같은 동봉 문서를 resources/list/read로 읽는다.
 
 ## 문서의 역할과 유지보수
 
@@ -60,6 +61,7 @@ premiere_skills='/absolute/path/to/your/skills'
 | UDT 창이 실행하자마자 사라져 | 연결·복구 |
 | 연결은 정상이고 선택한 클립 Scale만 바꿔줘 | 편집; 복구 흐름 시작하지 않음 |
 | 원본 컷과 사운드를 보존해서 세로로 재구도해줘 | 편집 + 편집 가능성 보존 |
+| 실행 중 난 에러 로그 붙여넣을게, 고쳐주고 리포트할지도 확인해줘 | 오류 수리·Git 리포트 |
 | Premiere와 무관한 앱 설치 | 이 번들의 스킬을 발동하지 않음 |
 
 이 표는 평가 기대값이다. 실제 모델 실행에서 선택한 스킬명, 본문/reference 읽기, 필요한 도구 호출을 별도로 확인한다. 이름 선택만 확인한 실행은 본문 자동 로드까지 PASS로 올리지 않는다.

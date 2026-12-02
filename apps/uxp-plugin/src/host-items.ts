@@ -1,16 +1,17 @@
 import { HostCommandError } from "./bridge-client.js";
-import { text, asTickTime, PROJECT_ITEM_LIMIT, TRACK_ITEM_LIMIT, type AnyRecord } from "./host-foundation.js";
+import { text, asTickTime, type AnyRecord } from "./host-foundation.js";
 import { ppro, assertMethod, itemId, sequenceId, activeProject, activeSequence } from "./host-context.js";
 import { matchesName, overlapsRange, parseTimelineId, queryBounds, type ItemQuery } from "./item-query.js";
 import { boundedRead } from "./bounded-read.js";
 import { readNativeObject } from "./native-object-read.js";
+import { trackOrderIssues, type OrderedTrackItem } from "./track-item-order.js";
 
 export type ItemEntry = { raw: any; parentRaw?: any; snapshot: AnyRecord; pathSegments?: string[] };
 type ProjectRef = { raw: any; parentRaw: any; parentId: string; id: string; folder?: any; pathSegments: string[] };
 type TimelineRef = { raw: any; mediaType: "video" | "audio"; trackIndex: number };
 
 /** Request-local traversal: enumerate identity first; hydrate only returned targets. */
-async function* projectRefs(project: any, limit = PROJECT_ITEM_LIMIT): AsyncGenerator<ProjectRef> {
+async function* projectRefs(project: any, limit = Infinity): AsyncGenerator<ProjectRef> {
   const root = await project.getRootItem();
   const seen = new Set<string>();
   let visited = 0;
@@ -59,7 +60,7 @@ async function projectEntry(ref: ProjectRef): Promise<ItemEntry> {
   return { raw, parentRaw, snapshot, pathSegments: ref.pathSegments };
 }
 
-export async function projectItems(project: any, limit = PROJECT_ITEM_LIMIT): Promise<ItemEntry[]> {
+export async function projectItems(project: any, limit = Infinity): Promise<ItemEntry[]> {
   const items: ItemEntry[] = [];
   for await (const ref of projectRefs(project, limit)) items.push(await projectEntry(ref));
   return items;
@@ -74,14 +75,39 @@ export async function findProjectItem(project: any, id: string): Promise<any> {
   return (await findProjectItemEntry(project, id)).raw;
 }
 
+/** Exact edit targets anywhere in the tree, in ONE identity-only traversal that
+ * hydrates only the requested items. A former 500-item listing cap once bounded
+ * edit targets too: labels past item 500 failed as missing (2026-11-15), and
+ * per-ID lookups re-walked the whole tree once per target.
+ * Returns what was found; each caller decides how a missing ID fails. */
+export async function lookupProjectItemEntries(project: any, ids: readonly string[]): Promise<Map<string, ItemEntry>> {
+  const wanted = new Set(ids), found = new Map<string, ItemEntry>();
+  if (!wanted.size) return found;
+  for await (const ref of projectRefs(project, Infinity)) {
+    if (!wanted.has(ref.id)) continue;
+    found.set(ref.id, await projectEntry(ref));
+    if (found.size === wanted.size) break;
+  }
+  return found;
+}
+
+/** Before dispatch: every requested ID must exist; no name fallback. Entries
+ * come back in request order. */
+export async function findProjectItemEntries(project: any, ids: readonly string[]): Promise<ItemEntry[]> {
+  const found = await lookupProjectItemEntries(project, ids);
+  const missing = [...new Set(ids)].filter((id) => !found.has(id));
+  if (missing.length) {
+    throw new HostCommandError("PROJECT_ITEM_NOT_FOUND", `${missing.length} project item ID(s) not found in the current project: ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ", ..." : ""}; refresh query_media with expectedProjectId and ids; no name fallback`);
+  }
+  return ids.map((id) => found.get(id)!);
+}
+
 async function* timelineRefCollections(sequence: any, query: ItemQuery = {}): AsyncGenerator<TimelineRef[]> {
-  let visited = 0;
   for (const mediaType of ["video", "audio"] as const) {
     if (query.mediaType && query.mediaType !== mediaType) continue;
     const count = Number(await (mediaType === "video" ? sequence.getVideoTrackCount() : sequence.getAudioTrackCount()));
     for (let trackIndex = 0; trackIndex < count; trackIndex++) {
       if (query.trackIndex !== undefined && query.trackIndex !== trackIndex) continue;
-      if (visited >= TRACK_ITEM_LIMIT) return;
       const acquire = async () => {
         const track = await (mediaType === "video" ? sequence.getVideoTrack(trackIndex) : sequence.getAudioTrack(trackIndex));
         return track ? await track.getTrackItems(ppro.Constants.TrackItemType.CLIP, false) : null;
@@ -93,9 +119,7 @@ async function* timelineRefCollections(sequence: any, query: ItemQuery = {}): As
       const complete = (value: any): value is any[] => Array.isArray(value) && value.every(item => item != null);
       if (!complete(collection)) collection = await acquire();
       if (!complete(collection)) throw new HostCommandError("TIMELINE_COLLECTION_UNVERIFIED", "Premiere returned an incomplete clip collection after read-only reacquisition");
-      const items = collection.slice(0, TRACK_ITEM_LIMIT - visited);
-      visited += items.length;
-      yield items.map((raw: any) => ({ raw, mediaType, trackIndex }));
+      yield collection.map((raw: any) => ({ raw, mediaType, trackIndex }));
     }
   }
 }
@@ -195,7 +219,6 @@ export async function findTrackItemEntriesFromOneTrack(sequence: any, ids: reado
   }
   const requested = new Set(ids), starts = new Set(identities.map(identity => identity!.ticks));
   for await (const collection of timelineRefCollections(sequence, scope)) {
-    if (collection.length >= TRACK_ITEM_LIMIT) throw new HostCommandError('TIMELINE_COLLECTION_UNVERIFIED', 'Batch source collection may be truncated');
     const found = new Map<string, ItemEntry>();
     for (const ref of collection) {
       const start = await readNativeObject(async () => asTickTime(await ref.raw.getStartTime()).ticks);
@@ -235,7 +258,7 @@ export async function timelineSelectionSnapshot(sequence: any): Promise<AnyRecor
       if (flags[index]) selected.push((await timelineEntry(collection[index]!)).snapshot);
     }
   }
-  return { items: selected, itemIds: selected.map(item => text(item.id)), scannedItemCount, truncated: scannedItemCount >= TRACK_ITEM_LIMIT };
+  return { items: selected, itemIds: selected.map(item => text(item.id)), scannedItemCount, truncated: false };
 }
 
 export async function inspectTimelineSelection(): Promise<AnyRecord> {
@@ -253,6 +276,9 @@ export async function queryTimelineEntries(sequence: any, query: ItemQuery = {})
   const { offset, limit } = queryBounds(query);
   const ids = query.ids ? new Set(query.ids) : undefined;
   const entries: ItemEntry[] = [];
+  // Identities already read for filtering, in Premiere's list order; displaced
+  // clips may play black or hide in the timeline (track-item-order.ts).
+  const listed: OrderedTrackItem[] = [];
   let scanned = 0, matched = 0, hasMore = false;
   for await (const ref of timelineRefs(sequence, query)) {
     scanned++;
@@ -261,14 +287,17 @@ export async function queryTimelineEntries(sequence: any, query: ItemQuery = {})
       if (!await ref.raw.getIsSelected()) continue;
     }
     const snapshot = await timelineIdentity(ref);
+    listed.push(snapshot as unknown as OrderedTrackItem);
     if ((ids && !ids.has(snapshot.id)) || !matchesName(snapshot.name, query.nameContains)
       || !overlapsRange(snapshot.start.seconds, snapshot.end.seconds, query)) continue;
     if (matched++ < offset) continue;
     if (entries.length === limit) { hasMore = true; break; }
     entries.push(await timelineEntry(ref, snapshot));
   }
+  const orderIssues = trackOrderIssues(listed);
   return { entries, page: { offset, limit, returned: entries.length, hasMore, nextOffset: hasMore ? offset + entries.length : null,
-    scannedItemCount: scanned, scanTruncated: !hasMore && scanned >= TRACK_ITEM_LIMIT } };
+    scannedItemCount: scanned, scanTruncated: false,
+    ...(orderIssues.length ? { trackOrderIssues: orderIssues } : {}) } };
 }
 
 export async function queryProjectItems(project: any, query: ItemQuery = {}): Promise<AnyRecord> {

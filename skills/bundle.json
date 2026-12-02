@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "version": "1.0.12",
+  "version": "1.0.14",
   "contractVersion": "1.0.0",
   "minimumPanelVersion": "0.15.0",
   "skills": [
     {
       "name": "USER-video-edit-premiere",
-      "version": "1.0.10"
+      "version": "1.0.12"
     },
     {
       "name": "USER-video-preserve-editability-premiere",
@@ -14,7 +14,11 @@
     },
     {
       "name": "USER-premiere-connect-recover",
-      "version": "1.0.3"
+      "version": "1.0.5"
+    },
+    {
+      "name": "USER-premiere-fix-errors-git",
+      "version": "1.0.0"
     },
     {
       "name": "USER-computer-use-manage-memory",
@@ -171,6 +175,16 @@
       "name": "reload-checks",
       "path": "skills/USER-premiere-connect-recover/references/reload-recovery.md",
       "description": "Choose stdio reconnect, owner restart, UDT Reload or helper installation from evidence."
+    },
+    {
+      "name": "fix-errors-git",
+      "path": "skills/USER-premiere-fix-errors-git/SKILL.md",
+      "description": "Repair setup or runtime errors locally, then ask the user in the agent app before reporting to Git."
+    },
+    {
+      "name": "git-report-commands",
+      "path": "skills/USER-premiere-fix-errors-git/references/git-report-commands.md",
+      "description": "Sanitized GitHub issue and isolated fix-branch push commands."
     },
     {
       "name": "source-editability",

@@ -92,7 +92,7 @@ export function registerInspectionTools(server: McpServer, bridge: HostBridge, h
 
   server.registerTool("export_review_frames", {
     description: "Export PNG review stills using the same seek-and-finalize route as capture_program_frame, leaving the playhead on the last captured frame by default. Request frame starts N*timebase/254016000000; rounding is nearest/half-up on host ticks, so avoid fractional half-frame boundaries and verify each returned frameIndex. Sequence end is exclusive. Use restorePlayhead:true only when returning to the prior position is requested. Exact project/sequence required. On interruption, retains completed changedFiles and frame proofs, identifies failedFrame and unexecutedFrames, and keeps unknown execution or timeouts UNVERIFIED without automatic retry. Caption pixel presence needs visual verification; file existence is not caption proof. No project save.",
-    inputSchema: { expectedProjectId:z.string().min(1),expectedSequenceId:z.string().min(1),expectedSequenceName:z.string().min(1),restorePlayhead:z.boolean().default(false),timesSeconds: z.array(seconds).min(1).max(30), outputPaths: z.array(z.string().min(1)).min(1).max(30), operationId },
+    inputSchema: { expectedProjectId:z.string().min(1),expectedSequenceId:z.string().min(1),expectedSequenceName:z.string().min(1),restorePlayhead:z.boolean().default(false),timesSeconds: z.array(seconds).min(1), outputPaths: z.array(z.string().min(1)).min(1), operationId },
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, async ({ timesSeconds, outputPaths, operationId: id, ...target }) => {
     try {

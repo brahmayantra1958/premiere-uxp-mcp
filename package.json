@@ -1,6 +1,6 @@
 {
   "name": "premiere-uxp-mcp",
-  "version": "0.3.19",
+  "version": "0.3.20",
   "private": true,
   "description": "UXP-first, readback-verified MCP automation for Adobe Premiere Pro 2026.",
   "workspaces": [
@@ -25,7 +25,13 @@
     "package:release": "node scripts/distribution/package-release.mjs",
     "install:prepare": "node installer/install.mjs --prepare-only",
     "guidance:check": "node scripts/distribution/validate-guidance.mjs",
-    "skills:install": "node installer/install-skills.mjs"
+    "skills:install": "node installer/install-skills.mjs",
+    "setup:gui": "node installer/gui.mjs",
+    "error:repair": "node installer/agent-repair.mjs send",
+    "error:collect": "node installer/error-report.mjs collect",
+    "error:report": "node installer/error-report.mjs auto",
+    "error:issue": "node installer/error-report.mjs issue",
+    "error:push-branch": "node installer/error-report.mjs branch"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

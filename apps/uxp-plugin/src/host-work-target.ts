@@ -76,7 +76,8 @@ export async function focusWorkTarget(request: BridgeRequest, selectItems: Selec
   const keepPosition = request.command !== "focus_timeline" && intent.timeSeconds === undefined && intent.edge === undefined && intent.offsetSeconds === undefined &&
     first && current.seconds >= Number(first.start.seconds) && current.seconds < Number(first.end.seconds);
   const requestedSeconds = intent.timeSeconds ?? (!keepPosition && first ? Number((intent.edge === "end" ? first.end : first.start).seconds) + (intent.offsetSeconds ?? 0) : undefined);
-  const position = requestedSeconds === undefined ? undefined : framePosition(requestedSeconds, text(await sequence.getTimebase()));
+  const timebase = text(await sequence.getTimebase());
+  const position = requestedSeconds === undefined ? undefined : framePosition(requestedSeconds, timebase);
   const assertIdentity = async () => {
     const active = await activeProject();
     if ((text(active.guid) || text(active.path) || text(active.name)) !== projectId || await sequenceId(await activeSequence(active)) !== id) {
@@ -133,7 +134,7 @@ export async function focusWorkTarget(request: BridgeRequest, selectItems: Selec
   timingsMs.verification = performance.now() - verificationStart;
   timingsMs.total = performance.now() - start;
   return { status: targeting.status === "unsupported" ? "partial" : "pass", phase: reading ? "after_read" : "before_command", projectId, sequenceId: id, sequenceName: text(sequence.name),
-    tracks, itemIds: intent.itemIds, playhead, ...(requestedSeconds === undefined ? {} : { requestedSeconds }),
+    tracks, itemIds: intent.itemIds, playhead, ...( (/^\d+$/.test(timebase) && BigInt(timebase) > 0n) ? { frameTicks: timebase } : {} ), ...(requestedSeconds === undefined ? {} : { requestedSeconds }),
     sequenceActivation: "pass", playheadReadback: "pass", clipSelection: reading ? "preserved" : "pass",
     trackTargeting: targeting.status, trackTargetingReason: targeting.reason,
     trackTargetingReadback: targeting };

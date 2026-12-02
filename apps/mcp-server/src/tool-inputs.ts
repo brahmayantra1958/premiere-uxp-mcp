@@ -95,7 +95,7 @@ export const nativeCaptionStyle = z.object({
   expectedItemCount: z.number().int().positive(),
   fontPostScriptName: captionFontPostScriptName.optional(),
   fontSize: captionFontSize.optional(),
-  items: z.array(nativeCaptionCueStyle).min(1).max(1_000).optional()
+  items: z.array(nativeCaptionCueStyle).min(1).optional()
     .describe('Edit only these guarded cues. Cannot be combined with track-wide fontPostScriptName/fontSize.'),
 }).strict().superRefine((value, context) => {
   if (value.items !== undefined) {

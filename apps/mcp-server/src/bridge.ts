@@ -27,6 +27,7 @@ import {effectNativeSampleWorkSchema,requestEffectNativeSample} from './effect-n
 import {ExecutionEvidenceStore,type ExecutionIdentity} from './execution-evidence.js';
 import {BridgeTransportError,maximumPanelMessageBytes,maximumAuthenticationBytes} from './bridge-transport.js';
 import {EffectJobStore} from './effect-job-store.js';
+import {dispatchPanelAgentRepair,inspectLocalAgentBridge} from './agent-repair-bridge.js';
 
 const trackProgressSchema=z.object({version:z.literal(1),type:z.literal('track_job_progress'),jobId:z.string().uuid(),state:z.enum(['queued','running','pass','fail','unverified','cancelled']),completedSteps:z.number().int().min(0).max(256),totalSteps:z.number().int().min(1).max(256),durationMs:z.number().finite().nonnegative()}).strict();
 
@@ -304,6 +305,8 @@ export class UxpBridgeServer implements HostBridge {
     this.connectedAt = new Date().toISOString();
     this.authenticationMethod = request.method;
     this.projectKey = this.publicProjectKey(request.projectId);
+    const agentBridge = await inspectLocalAgentBridge();
+    if(socket.readyState!==WebSocket.OPEN)return;
     this.logBridgeEvent("authentication_pass", { client: request.client, method: request.method, projectKey: this.projectKey, connectedAt: this.connectedAt });
     socket.send(JSON.stringify({
       version: 1,
@@ -312,6 +315,8 @@ export class UxpBridgeServer implements HostBridge {
       projectId: request.projectId,
       credential: issuedCredential,
       credentialIssued: Boolean(issuedCredential),
+      agentRepairProtocol: 1,
+      agentBridge,
       nativePanelProtocol: process.platform === "win32" ? 1 : undefined,
       programFrameProtocol: 1,
       nativeVisualProtocol: process.platform === "win32" ? 1 : undefined,
@@ -513,6 +518,14 @@ export class UxpBridgeServer implements HostBridge {
       void waitForProgramFrame(String(pending.request.args.outputPath)).catch(error=>({status:"unverified",reason:String(error)})).then(result=>{
         if(this.socket===socket&&this.pending.has(String(message.parentId)))socket?.send(JSON.stringify({version:1,type:"native_visibility_result",id:message.id,result}));
       });return;
+    }
+    if(value && typeof value==="object" && (value as {type?:unknown}).type==="agent_repair_request") {
+      const message=value as Record<string,unknown>,socket=this.socket;
+      if(typeof message.id!=="string"||message.id.length>200)return;
+      void dispatchPanelAgentRepair(message.payload).then(result=>{
+        if(this.socket===socket)socket?.send(JSON.stringify({version:1,type:"native_visibility_result",id:message.id,result}));
+      });
+      return;
     }
     if(value && typeof value==="object" && (value as {type?:unknown}).type==="native_visibility") {
       const message=value as Record<string,unknown>;

@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Premiere UXP MCP 설치</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f5f5f5; --text: #292929; --muted: #555555; --faint: #6b6b6b;
+  --fill: #1473e6; --link: #0d66d0;
+  --ok: #1f8a4c; --warn: #9a6700; --err: #c9252d;
+  --track: rgba(0, 0, 0, .10); --hover: rgba(0, 0, 0, .06);
+  --tip-bg: #292929; --tip-fg: #f1f1f1; --knob: #ffffff;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  font-size: 14px; line-height: 1.5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #292929; --text: #f1f1f1; --muted: #b5b5b5; --faint: #9a9a9a;
+    --link: #5ea2ff; --ok: #48a76a; --warn: #d7a447; --err: #e86f67;
+    --track: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .08);
+    --tip-bg: #f1f1f1; --tip-fg: #292929;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #292929; --text: #f1f1f1; --muted: #b5b5b5; --faint: #9a9a9a;
+  --link: #5ea2ff; --ok: #48a76a; --warn: #d7a447; --err: #e86f67;
+  --track: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .08);
+  --tip-bg: #f1f1f1; --tip-fg: #292929;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+button, input { font: inherit; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.topbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s5); padding: var(--s3) var(--s5) var(--s1); }
+.brand { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.brand .ver { margin-left: 6px; font-weight: 400; color: var(--faint); }
+.steps { display: flex; align-items: center; gap: var(--s4); margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--faint); }
+.steps[hidden] { display: none; }
+.steps li { display: inline-flex; align-items: center; gap: 6px; }
+.steps .num { display: inline-grid; place-items: center; width: 18px; font-size: 12px; font-weight: 600; }
+.steps li.cur { color: var(--text); font-weight: 600; }
+.steps li.done { color: var(--muted); }
+.tools { display: flex; gap: 2px; margin-left: auto; }
+.icon-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.icon-btn[aria-pressed="true"] { color: var(--link); }
+
+.workspace { display: flex; justify-content: center; align-items: flex-start; gap: var(--s7); padding: var(--s5) var(--s5) var(--s5); }
+main.view { width: min(540px, 100%); outline: none; }
+h1 { margin: 0 0 var(--s2); font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; }
+.lede { margin: 0 0 var(--s6); color: var(--muted); }
+.mini { margin: 0 0 var(--s2); font-size: 12px; font-weight: 600; color: var(--faint); }
+.faint { color: var(--faint); }
+.mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; color: var(--faint); word-break: break-all; }
+
+.ic { flex: none; }
+.ic.ok { color: var(--ok); } .ic.run { color: var(--link); } .ic.wait { color: var(--faint); }
+.ic.warn { color: var(--warn); } .ic.err { color: var(--err); }
+.spin { animation: spin .9s linear infinite; transform-origin: 50% 50%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.rows { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: var(--s3); min-height: 40px; }
+.pick { display: flex; align-items: center; gap: var(--s3); min-height: 40px; cursor: pointer; }
+.pick input { width: 18px; height: 18px; margin: 0; accent-color: var(--fill); }
+.is-off .pick { opacity: .5; cursor: not-allowed; }
+.app-brand { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.app-icon { width: 22px; height: 22px; border-radius: 5px; object-fit: contain; flex: none; display: block; }
+.name { font-size: 15px; font-weight: 600; }
+.sub { margin-left: 4px; font-size: 13px; font-weight: 400; color: var(--faint); }
+.state { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.value, .path { margin-left: auto; font-size: 13px; color: var(--muted); }
+.path { white-space: nowrap; }
+.note { margin: 0 0 var(--s2) 30px; font-size: 13px; color: var(--muted); }
+
+.ready { margin-top: var(--s6); }
+.ready-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s1); }
+.disclosure { display: inline-flex; align-items: center; gap: var(--s2); padding: 4px 0; border: 0; border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; }
+.disclosure.quiet { color: var(--muted); }
+.disclosure .chev { color: var(--faint); transition: transform .15s; }
+.disclosure[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.details { display: grid; gap: 4px; margin: var(--s2) 0 0; padding: 0 0 0 2px; list-style: none; font-size: 13px; color: var(--muted); }
+.details li { display: flex; align-items: center; gap: var(--s2); }
+.adv { margin-top: var(--s3); }
+.adv-item { display: flex; align-items: center; gap: 10px; margin: var(--s2) 0 0 26px; color: var(--muted); cursor: pointer; }
+.adv-item input { width: 16px; height: 16px; margin: 0; accent-color: var(--fill); }
+.adv-list { display: grid; gap: 2px; margin: var(--s2) 0 0 26px; padding: 0; list-style: none; }
+
+.actions { display: flex; align-items: center; gap: var(--s4); min-height: 38px; margin-top: var(--s6); }
+.actions > .primary, .actions > .okline { margin-left: auto; }
+.primary { display: inline-flex; align-items: center; gap: var(--s2); min-height: 38px; padding: 0 22px; border: 0; border-radius: 6px; background: var(--fill); color: #ffffff; font-weight: 600; cursor: pointer; }
+.primary:disabled { opacity: .4; cursor: not-allowed; }
+.primary .ic { color: #ffffff; }
+.secondary { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid var(--track); border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.secondary:hover { background: var(--hover); }
+.secondary:disabled { opacity: .45; cursor: not-allowed; }
+.repair-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin: var(--s3) 0 0 26px; }
+.repair-copy-btn { border: 1px solid var(--track); }
+.text-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 2px; border: 0; border-radius: 4px; background: transparent; color: var(--link); text-decoration: none; cursor: pointer; }
+.text-btn:hover { text-decoration: underline; }
+.danger-btn { padding: 6px 2px; border: 0; background: transparent; color: var(--err); font-weight: 600; cursor: pointer; }
+.hint { font-size: 13px; color: var(--muted); }
+.okline { display: flex; align-items: center; gap: var(--s2); margin: 0; }
+
+.progress { height: 3px; margin: var(--s4) 0 var(--s5); overflow: hidden; border-radius: 2px; background: var(--track); }
+.progress > i { display: block; height: 100%; background: var(--fill); transition: width .3s; }
+.steplist { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.steplist .row { min-height: 34px; }
+.step.wait .label, .step.skip .label { color: var(--faint); }
+.step.run .label, .step.err .label { font-weight: 600; }
+.callout { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s2) 30px; font-weight: 600; }
+.callout .ic { color: var(--link); }
+.error { display: flex; align-items: flex-start; gap: var(--s2); margin: var(--s5) 0 0; }
+.log-wrap { margin-top: var(--s6); }
+.log { max-height: 200px; margin: 0; overflow: auto; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; line-height: 1.55; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+
+.next { margin-left: auto; font-size: 13px; color: var(--muted); text-align: right; }
+.try { margin-top: var(--s6); }
+.prompt { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 15px; }
+.status-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s6); color: var(--muted); }
+.status-line .text-btn { margin-left: var(--s2); }
+.switch { position: relative; flex: none; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: var(--track); cursor: pointer; transition: background .15s; }
+.switch .knob { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--knob); box-shadow: 0 0 0 1px rgba(0, 0, 0, .14); transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--fill); }
+.switch[aria-checked="true"] .knob { transform: translateX(16px); }
+.switch:disabled { opacity: .5; cursor: progress; }
+.confirm { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); margin: 0 0 var(--s2) 48px; }
+
+.help { flex: none; width: 240px; padding-top: 4px; }
+.help[hidden] { display: none; }
+.help-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s3); }
+.help h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.help ul { display: grid; gap: var(--s2); margin: 0 0 var(--s4); padding-left: 18px; font-size: 13px; color: var(--muted); }
+
+#tip { position: fixed; z-index: 20; left: 0; top: 0; max-width: 340px; padding: 4px 8px; border-radius: 4px; background: var(--tip-bg); color: var(--tip-fg); font-size: 12px; line-height: 1.4; pointer-events: none; opacity: 0; transition: opacity .08s; overflow-wrap: anywhere; }
+#tip.show { opacity: 1; }
+
+@media (max-width: 760px) {
+  .workspace { flex-direction: column; align-items: center; gap: var(--s5); }
+  .help { width: min(540px, 100%); }
+  .path { white-space: normal; text-align: right; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+  .progress > i, .switch, .switch .knob, .disclosure .chev { transition: none; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Premiere UXP MCP<span class="ver" id="ver"></span></div>
+  <ol class="steps" id="steps"></ol>
+  <div class="tools" id="tools"></div>
+</header>
+<div class="workspace">
+  <main class="view" id="view" tabindex="-1"></main>
+  <aside class="help" id="help" hidden></aside>
+</div>
+<p id="live" class="sr-only" aria-live="polite"></p>
+<div id="tip" aria-hidden="true"></div>
+<script>
+(() => {
+'use strict';
+
+const PATHS = {
+  check: '<polyline points="4 12.5 9.5 18 20 6.5"/>',
+  dot: '<circle cx="12" cy="12" r="4.5"/>',
+  spin: '<path d="M12 3a9 9 0 1 0 9 9"/>',
+  warn: '<path d="M12 3.5 2.5 20.5h19z"/><path d="M12 10v4.5"/><path d="M12 17.6v.1"/>',
+  err: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V13"/><path d="M12 16.4v.1"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.6v.3"/><path d="M12 16.6v.1"/>',
+  term: '<polyline points="5 7.5 9.5 12 5 16.5"/><path d="M12 17h7"/>',
+  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  ext: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18.5 14v4.5a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5H10"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
+  chev: '<polyline points="6 9.5 12 15.5 18 9.5"/>',
+  sliders: '<path d="M4 7h16"/><path d="M4 17h16"/><circle cx="9" cy="7" r="2.2" fill="var(--bg)"/><circle cx="15" cy="17" r="2.2" fill="var(--bg)"/>',
+  close: '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
+  window: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17"/>'
+};
+const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`;
+const GLYPH = { ok: ['check', 'ok'], run: ['spin', 'run spin'], wait: ['dot', 'wait'], skip: ['dot', 'wait'], warn: ['warn', 'warn'], err: ['err', 'err'] };
+const glyph = s => icon((GLYPH[s] || GLYPH.wait)[0], (GLYPH[s] || GLYPH.wait)[1]);
+
+const T = {
+  ko: {
+    title: 'Premiere UXP MCP 설치', steps: '설치 단계', st_select: '선택', st_install: '설치', st_connect: '연결',
+    tip_lang: 'Language · 언어', tip_help: '도움말', tip_log: '설치 기록', tip_folder: '설치 폴더 열기',
+    loading: '이 PC를 확인하는 중',
+    sel_h: '어떤 AI 앱으로 Premiere를 편집할까요?', sel_sub: '여러 개 골라도 되고, 나중에 바꿀 수 있어요.',
+    app_codex: 'Codex', sub_codex: 'ChatGPT', app_claude: 'Claude Code', sub_claude: '', app_gemini: 'Gemini', sub_gemini: 'Antigravity',
+    found: '찾음', missing: '없음', get: '받기', tip_get: '공식 다운로드 페이지 열기',
+    reg_here: '이 폴더로 연결됨', reg_elsewhere: '다른 폴더에 연결됨', reg_unknown: '설정 확인 안 됨',
+    replace_note: '설치하면 이 폴더로 바꿔요. 원래 설정은 백업해요.',
+    skills_note: '스킬 파일 {n}개가 다른 버전이에요. 설치하면 바꾸고 원래 파일은 백업해요.',
+    replaced_suffix: '이전 설정 백업', replace: '바꾸기', replaced: '바꿨어요 · 앱을 다시 시작하세요',
+    replace_q_elsewhere: '{app}는 다른 폴더에 연결돼 있어요. 이 폴더로 바꿀까요? 원래 설정은 백업해요.',
+    replace_q_skills: '{app}의 스킬 파일 {n}개가 다른 버전이에요. 바꿀까요? 원래 파일은 백업해요.',
+    ready_ok: '설치할 준비가 됐어요', ready_wait: 'Premiere가 열려 있어요. 저장하고 닫으면 이어서 진행돼요.',
+    os_bad: '{label}에서는 설치할 수 없어요.', cc_missing: 'Creative Cloud 앱이 없어요. 먼저 설치해 주세요.',
+    folder_temp: '임시 폴더에서 열었어요. 압축을 계속 둘 폴더에 푼 뒤 다시 실행하세요.', folder_downloads: '다운로드 폴더는 정리될 수 있어요. 계속 둘 폴더를 권해요.',
+    chk_cc: 'Creative Cloud 앱', chk_pr_closed: 'Premiere 닫힘', chk_folder: '설치 폴더',
+    adv: '고급', adv_manual: 'AI 앱은 건너뛰고 설정 파일만 저장', need_one: '앱을 하나 이상 고르세요', cta_install: '설치',
+    ins_h: '설치하는 중', ins_h_done: '설치를 마쳤어요', ins_h_fail: '설치를 멈췄어요',
+    s_stop: '연결 프로그램 멈추기', s_download: '필요한 파일 받기', s_build: '설치 파일 만들기', s_helpers: 'Premiere 도우미 설치', s_plugin: 'Premiere 플러그인 설치', s_register: 'AI 앱 연결 설정',
+    adobe_wait: 'Adobe 창에서 ‘설치’를 눌러 주세요', fail_msg: '설치 중 문제가 생겼어요. 아래 수리 요청이나 기록을 확인해 주세요.',
+    repair_ask: 'AI에게 수리 요청', repair_sending: '수리 요청 보내는 중…', repair_sent: '{app}에 수리 요청을 보냈어요', repair_fail: '브리지가 응답하지 않아요 · 오른쪽 복사 아이콘을 눌러 AI 앱에 붙여넣으세요',
+    repair_fallback: '에러 로그 포함 수리 프롬프트', repair_copy_tip: '에러 로그 포함 수리 프롬프트 복사', repair_copied: '복사했어요 · AI 앱에 붙여넣으세요',
+    retry: '다시 시도', show_log: '기록 보기', hide_log: '기록 닫기', log_h: '설치 기록', cta_to_connect: '연결하기',
+    con_h: 'Premiere와 연결하기', con_sub: 'Premiere에서 차례로 열면 자동으로 확인돼요.',
+    c_premiere: 'Premiere 열기', c_project: '저장된 프로젝트 열기', c_sequence: '시퀀스 열기', c_panel: '패널 열기',
+    panel_path: ['창(Window)', 'UXP Plugins', 'Premiere UXP MCP'],
+    cta_connect: '연결', connecting: '확인하는 중', connected: '연결됨', later: '나중에',
+    done_h: '준비됐어요', done_connected: '연결됨', done_later: 'Premiere 연결은 이 창을 다시 열어 언제든 할 수 있어요.', connect_now: '지금 연결하기',
+    next_h: '이제 AI 앱에서', next_restart: '앱을 다시 시작하고 새 대화 열기', next_gemini: ['MCP Servers', 'premiere 다시 시작', '새 대화'],
+    out_same: '이미 이 폴더로 연결돼 있어요', out_elsewhere: '다른 폴더 연결을 바꾸려면 확인이 필요해요', out_skills: '스킬 파일 {n}개가 다른 버전이라 바꾸려면 확인이 필요해요', out_error: '설정을 확인하지 못했어요',
+    files_saved: '설정 파일을 설치 폴더에 저장했어요.',
+    try_h: '첫 요청 예', try_prompt: '첫 번째 클립에 가우시안 블러 30을 넣어 줘', copy: '복사', copied: '복사했어요', cta_close: '닫기',
+    man_installed: '{v} 설치됨', man_conn_ok: 'Premiere 연결됨', man_conn_no: 'Premiere 연결 안 됨', reconnect: '다시 연결',
+    apps_h: 'AI 앱', st_registered: '연결됨', added: '추가됨 · 앱을 다시 시작하세요', removed: '뺐어요 · 원래 설정은 백업해 뒀어요',
+    remove_q: '{app}에서 Premiere 연결을 뺄까요?', remove: '빼기', cancel: '취소',
+    adv_reinstall: '다시 설치',
+    help_h: '도움말', help_1: 'Premiere Pro 26.3 이상과 Creative Cloud 앱이 필요해요.', help_2: '설치 폴더는 계속 둘 곳에 두세요. 옮기면 AI 앱을 다시 연결해야 해요.', help_3: 'AI 앱은 나중에 이 창에서 더하거나 뺄 수 있어요.',
+    closed_h: '설치 창을 닫았어요', closed: '이 창을 닫아도 돼요. 다시 열려면 Setup을 실행하세요.', lost: '설치 프로그램과 연결이 끊겼어요. Setup을 다시 실행하세요.',
+    sr_ok: '완료', sr_run: '진행 중', sr_wait: '대기', sr_skip: '확인 대기', sr_err: '실패', close: '닫기'
+  },
+  en: {
+    title: 'Premiere UXP MCP Setup', steps: 'Setup steps', st_select: 'Choose', st_install: 'Install', st_connect: 'Connect',
+    tip_lang: '언어 · Language', tip_help: 'Help', tip_log: 'Install log', tip_folder: 'Open install folder',
+    loading: 'Checking this PC',
+    sel_h: 'Which AI apps should edit Premiere?', sel_sub: 'Pick one or more. You can change this later.',
+    app_codex: 'Codex', sub_codex: 'ChatGPT', app_claude: 'Claude Code', sub_claude: '', app_gemini: 'Gemini', sub_gemini: 'Antigravity',
+    found: 'Found', missing: 'Not installed', get: 'Get', tip_get: 'Open the official download page',
+    reg_here: 'Connected to this folder', reg_elsewhere: 'Connected to another folder', reg_unknown: 'Settings unreadable',
+    replace_note: 'Installing switches it to this folder. Your old settings are backed up.',
+    skills_note: '{n} skill files are a different version. Installing replaces them and backs up the originals.',
+    replaced_suffix: 'previous settings backed up', replace: 'Replace', replaced: 'Switched · restart the app',
+    replace_q_elsewhere: '{app} is connected to another folder. Switch it to this folder? Your old settings are backed up.',
+    replace_q_skills: '{n} of {app}’s skill files are a different version. Replace them? The originals are backed up.',
+    ready_ok: 'Ready to install', ready_wait: 'Premiere is open. Save and quit it, and Setup continues.',
+    os_bad: 'Setup cannot run on {label}.', cc_missing: 'The Creative Cloud app is missing. Install it first.',
+    folder_temp: 'This runs from a temporary folder. Extract the ZIP to a folder you keep and run Setup again.', folder_downloads: 'The Downloads folder may be cleaned up. A folder you keep is better.',
+    chk_cc: 'Creative Cloud app', chk_pr_closed: 'Premiere closed', chk_folder: 'Install folder',
+    adv: 'Advanced', adv_manual: 'Skip AI apps; only save config files', need_one: 'Choose at least one app', cta_install: 'Install',
+    ins_h: 'Installing', ins_h_done: 'Installed', ins_h_fail: 'Setup stopped',
+    s_stop: 'Stop the connection service', s_download: 'Download components', s_build: 'Build the plug-in', s_helpers: 'Install Premiere helpers', s_plugin: 'Install the Premiere plug-in', s_register: 'Set up AI apps',
+    adobe_wait: 'Click Install in the Adobe window', fail_msg: 'Setup stopped due to an error. Ask your AI agent to fix it or check the log below.',
+    repair_ask: 'Ask AI to fix', repair_sending: 'Sending repair request…', repair_sent: 'Sent repair request to {app}', repair_fail: 'Bridge unavailable · copy the prompt with the icon beside it',
+    repair_fallback: 'Repair prompt with error logs', repair_copy_tip: 'Copy repair prompt with error logs', repair_copied: 'Copied · paste into your AI app',
+    retry: 'Try again', show_log: 'Show log', hide_log: 'Hide log', log_h: 'Install log', cta_to_connect: 'Connect',
+    con_h: 'Connect Premiere', con_sub: 'Open these in Premiere; each one is detected automatically.',
+    c_premiere: 'Open Premiere', c_project: 'Open a saved project', c_sequence: 'Open a sequence', c_panel: 'Open the panel',
+    panel_path: ['Window', 'UXP Plugins', 'Premiere UXP MCP'],
+    cta_connect: 'Connect', connecting: 'Checking', connected: 'Connected', later: 'Later',
+    done_h: 'All set', done_connected: 'Connected', done_later: 'Open this window again any time to connect Premiere.', connect_now: 'Connect now',
+    next_h: 'Next, in your AI app', next_restart: 'Restart the app and open a new chat', next_gemini: ['MCP Servers', 'Restart premiere', 'New chat'],
+    out_same: 'Already connected to this folder', out_elsewhere: 'Switching from another folder needs your confirmation', out_skills: '{n} skill files differ; replacing them needs your confirmation', out_error: 'Couldn’t read its settings',
+    files_saved: 'Config files were saved in the install folder.',
+    try_h: 'Try asking', try_prompt: 'Add a Gaussian blur of 30 to the first clip', copy: 'Copy', copied: 'Copied', cta_close: 'Close',
+    man_installed: '{v} installed', man_conn_ok: 'Premiere connected', man_conn_no: 'Premiere not connected', reconnect: 'Reconnect',
+    apps_h: 'AI apps', st_registered: 'Connected', added: 'Added · restart the app', removed: 'Removed · your old settings are backed up',
+    remove_q: 'Remove the Premiere connection from {app}?', remove: 'Remove', cancel: 'Cancel',
+    adv_reinstall: 'Reinstall',
+    help_h: 'Help', help_1: 'Requires Premiere Pro 26.3 or later and the Creative Cloud app.', help_2: 'Keep the install folder where it is. If you move it, reconnect your AI apps.', help_3: 'You can add or remove AI apps here later.',
+    closed_h: 'Setup closed', closed: 'You can close this window. Run Setup to open it again.', lost: 'Lost the connection to Setup. Run Setup again.',
+    sr_ok: 'done', sr_run: 'in progress', sr_wait: 'waiting', sr_skip: 'pending', sr_err: 'failed', close: 'Close'
+  }
+};
+
+const APPS = ['codex', 'claude', 'gemini'];
+const $ = selector => document.querySelector(selector);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const UI = { lang: null, helpOpen: false, logOpen: false, readyOpen: false, advOpen: false, picks: null, manual: false, copied: false, repairCopied: false, repairState: null, repairApp: null, confirm: null, confirmReplace: null, pending: false, error: null, lost: false, closed: false };
+let SV = null;
+let lastKey = '';
+const t = (key, vars) => {
+  const lang = UI.lang || 'ko';
+  let s = T[lang][key] ?? T.ko[key] ?? key;
+  if (typeof s === 'string' && vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(v);
+  return s;
+};
+const appName = k => t('app_' + k);
+const appLabel = k => {
+  const info = SV?.detect?.apps?.[k];
+  const iconImg = info?.found && info?.icon
+    ? `<img class="app-icon" src="${esc(info.icon)}" width="22" height="22" alt="" aria-hidden="true"${info.appPath ? ` data-tip="${esc(info.appPath)}"` : ''}>`
+    : '';
+  return `<span class="app-brand">${iconImg}<span class="name">${esc(appName(k))}${t('sub_' + k) ? ` <span class="sub">${esc(t('sub_' + k))}</span>` : ''}</span></span>`;
+};
+const CONFLICTS = ['elsewhere', 'skills'];
+const crumbs = parts => parts.map(esc).join(' <span aria-hidden="true">›</span> ');
+const announce = msg => { const live = $('#live'); live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
+
+const token = (() => {
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get('t');
+  if (fromHash) {
+    try { sessionStorage.setItem('setup-token', fromHash); } catch (error) { /* storage may be blocked */ }
+    history.replaceState(null, '', location.pathname);
+    return fromHash;
+  }
+  try { return sessionStorage.getItem('setup-token'); } catch (error) { return null; }
+})();
+
+async function api(pathname, body) {
+  const headers = { 'X-Setup-Token': token || '' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch(pathname, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(Error(data.error || String(response.status)), { status: response.status });
+  return data;
+}
+async function act(pathname, body = {}) {
+  UI.pending = true; UI.error = null; draw(true);
+  try { const result = await api(pathname, body); await poll(true); return result; }
+  catch (error) { UI.error = error.message; return null; }
+  finally { UI.pending = false; draw(true); }
+}
+function defaultPicks() {
+  return APPS.filter(k => { const a = SV.detect.apps[k]; return a.found && (a.reg.state === 'none' || a.reg.state === 'here'); });
+}
+async function poll(force) {
+  if (UI.closed) return;
+  try {
+    SV = await api('/api/state');
+    UI.lost = false;
+    if (!UI.lang) UI.lang = String(SV.locale || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+    if (!UI.picks) UI.picks = defaultPicks();
+  } catch (error) { UI.lost = true; }
+  draw(force);
+}
+
+const statusLine = (s, text, extra = '') => `<p class="ready-line" role="status">${glyph(s)}<span>${text}</span>${extra}</p>`;
+function repairControls() {
+  const bridge = SV?.detect?.agentBridge;
+  const linked = Boolean(bridge?.available);
+  const pref = bridge?.preferredApp ? appName(bridge.preferredApp) : '';
+  const askLabel = pref ? `${t('repair_ask')} (${esc(pref)})` : t('repair_ask');
+  const sendBtn = linked
+    ? `<button type="button" class="secondary" data-act="repair-send" data-k="repair-send" ${UI.repairState === 'sending' || UI.repairState === 'sent' ? 'disabled' : ''}>${UI.repairState === 'sending' ? icon('spin', 'spin') + t('repair_sending') : UI.repairState === 'sent' ? icon('check', 'ok') + t('repair_sent', { app: esc(UI.repairApp || pref || 'AI') }) : askLabel}</button>`
+    : `<span class="hint">${t('repair_fallback')}</span>`;
+  const copyBtn = `<button type="button" class="icon-btn repair-copy-btn" data-act="repair-copy" data-k="repair-copy" aria-label="${esc(t('repair_copy_tip'))}" data-tip="${esc(UI.repairCopied ? t('repair_copied') : t('repair_copy_tip'))}">${icon(UI.repairCopied ? 'check' : 'copy', UI.repairCopied ? 'ok' : '')}</button>`;
+  const note = UI.repairCopied ? `<span class="faint" role="status">${t('repair_copied')}</span>`
+    : UI.repairState === 'failed' ? `<span class="faint" role="status">${t('repair_fail')}</span>` : '';
+  return `<div class="repair-bar">${sendBtn}${copyBtn}${note}</div>`;
+}
+const errorLine = () => UI.error
+  ? `<p class="error" role="alert">${icon('err', 'err')}<span>${esc(UI.error === 'premiere-running' ? t('ready_wait') : UI.error)}</span></p>${UI.error === 'premiere-running' ? '' : repairControls()}`
+  : '';
+
+function vSelect() {
+  const d = SV.detect;
+  const premiereOpen = d.premiere.running === true;
+  const blocked = !d.checks.os.ok || !d.checks.cc.ok || d.checks.folder.warn === 'temp' || premiereOpen;
+  const canInstall = !blocked && !UI.pending && (UI.manual || UI.picks.length > 0);
+  const rows = APPS.map(k => {
+    const a = d.apps[k];
+    const picked = UI.picks.includes(k);
+    let state;
+    if (!a.found) state = `<span class="faint">${t('missing')}</span><button type="button" class="text-btn" data-act="open-link" data-app="${k}" data-k="get-${k}" data-tip="${esc(t('tip_get'))}">${t('get')} ${icon('ext')}</button>`;
+    else if (a.reg.state === 'here') state = `${icon('check', 'ok')}<span>${t('reg_here')}</span>`;
+    else if (a.reg.state === 'elsewhere') state = `<span data-tip="${esc(a.reg.folder)}">${t('reg_elsewhere')}</span>`;
+    else if (a.reg.state === 'unknown') state = `<span class="faint" data-tip="${esc(a.reg.reason)}">${t('reg_unknown')}</span>`;
+    else state = `<span data-tip="${esc(a.appPath || '')}">${icon('check', 'ok')}<span>${t('found')}</span></span>`;
+    const plan = SV.plans?.[k];
+    const note = !picked || UI.manual || !plan ? ''
+      : plan.code === 'elsewhere' ? `<p class="note">${t('replace_note')}</p>`
+      : plan.code === 'skills' ? `<p class="note">${t('skills_note', { n: plan.conflicts })}</p>` : '';
+    return `<li><div class="row ${UI.manual ? 'is-off' : ''}"><label class="pick"><input type="checkbox" data-act="pick" data-app="${k}" data-k="pick-${k}" ${picked ? 'checked' : ''} ${UI.manual ? 'disabled' : ''}>${appLabel(k)}</label><span class="state">${state}</span></div>${note}</li>`;
+  }).join('');
+  let ready;
+  if (!d.checks.os.ok) ready = statusLine('err', t('os_bad', { label: d.checks.os.label }));
+  else if (!d.checks.cc.ok) ready = statusLine('err', t('cc_missing'));
+  else if (d.checks.folder.warn === 'temp') ready = statusLine('err', t('folder_temp'));
+  else if (premiereOpen) ready = statusLine('warn', t('ready_wait'));
+  else ready = `<button type="button" class="disclosure" data-act="ready" data-k="ready" aria-expanded="${UI.readyOpen}">${icon('check', 'ok')}<span>${t('ready_ok')}</span>${icon('chev', 'chev')}</button>`;
+  const downloads = d.checks.folder.warn === 'downloads' ? statusLine('warn', t('folder_downloads')) : '';
+  const details = !blocked && UI.readyOpen ? `<ul class="details">
+      <li>${icon('check', 'ok')}${esc(d.checks.os.label)}</li><li>${icon('check', 'ok')}${t('chk_cc')}</li>
+      <li>${icon('check', 'ok')}${t('chk_pr_closed')}</li>
+      <li>${icon('check', 'ok')}${t('chk_folder')} <span class="mono">${esc(d.checks.folder.path)}</span></li></ul>` : '';
+  const adv = `<button type="button" class="disclosure quiet" data-act="adv" data-k="adv" aria-expanded="${UI.advOpen}">${icon('sliders')}<span>${t('adv')}</span>${UI.manual ? `<span class="faint">· ${t('adv_manual')}</span>` : ''}${icon('chev', 'chev')}</button>
+    ${UI.advOpen ? `<label class="adv-item"><input type="checkbox" data-act="manual" data-k="manual" ${UI.manual ? 'checked' : ''}>${t('adv_manual')}</label>` : ''}`;
+  const hint = !blocked && !UI.manual && !UI.picks.length ? `<span class="hint">${t('need_one')}</span>` : '';
+  return `<h1>${t('sel_h')}</h1><p class="lede">${t('sel_sub')}</p>
+    <ul class="rows">${rows}</ul>
+    <div class="ready">${ready}${downloads}${details}</div>
+    <div class="adv">${adv}</div>${errorLine()}
+    <div class="actions">${hint}<button type="button" class="primary" data-act="install" data-k="cta" ${canInstall ? '' : 'disabled'}>${t('cta_install')}</button></div>`;
+}
+
+function vInstall() {
+  const run = SV.run;
+  const heading = run.failed ? t('ins_h_fail') : run.done ? t('ins_h_done') : t('ins_h');
+  const rows = run.steps.map(step => {
+    const names = step.key === 's_register' && SV.picks.length ? ` <span class="faint">${SV.picks.map(appName).map(esc).join(', ')}</span>` : '';
+    const callout = step.key === 's_plugin' && run.adobe ? `<p class="callout" role="status">${icon('window')}<span>${t('adobe_wait')}</span></p>` : '';
+    return `<li class="step ${step.status}"><div class="row">${glyph(step.status)}<span class="label">${t(step.key)}${names}</span><span class="sr-only">${t('sr_' + step.status)}</span></div>${callout}</li>`;
+  }).join('');
+  const error = run.failed ? `<p class="error" role="alert">${icon('err', 'err')}<span>${esc(run.error || t('fail_msg'))}</span></p>${repairControls()}` : '';
+  let actions = '';
+  if (run.failed) actions = `<button type="button" class="text-btn" data-act="log" data-k="log-inline">${t(UI.logOpen ? 'hide_log' : 'show_log')}</button><button type="button" class="primary" data-act="retry" data-k="cta" ${UI.pending ? 'disabled' : ''}>${t('retry')}</button>`;
+  else if (run.done) actions = `<button type="button" class="primary" data-act="to-connect" data-k="cta" ${UI.pending ? 'disabled' : ''}>${t('cta_to_connect')}</button>`;
+  const log = UI.logOpen ? `<section class="log-wrap"><h2 class="mini">${t('log_h')}</h2><pre class="log">${esc(SV.log.join('\n'))}</pre></section>` : '';
+  return `<h1>${heading}</h1>
+    <div class="progress" role="progressbar" aria-label="${esc(heading)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${run.pct}"><i style="width:${run.pct}%"></i></div>
+    <ol class="steplist">${rows}</ol>${error}${errorLine()}
+    <div class="actions">${actions}</div>${log}`;
+}
+
+function vConnect() {
+  const connect = SV.connect;
+  const checks = connect.checks || {};
+  const items = [['premiere', 'c_premiere'], ['project', 'c_project'], ['sequence', 'c_sequence'], ['panel', 'c_panel']];
+  const rows = items.map(([key, label]) => {
+    const c = checks[key] || { s: 'wait' };
+    const right = key === 'panel' ? `<span class="path">${crumbs(t('panel_path'))}</span>` : c.value ? `<span class="value">${esc(c.value)}</span>` : '';
+    return `<li class="step ${c.s}"><div class="row">${glyph(c.s)}<span class="label">${t(label)}</span>${right}<span class="sr-only">${t('sr_' + c.s)}</span></div></li>`;
+  }).join('');
+  const ready = checks.premiere?.s === 'ok';
+  const primary = connect.ok
+    ? `<p class="okline" role="status">${icon('check', 'ok')}<span>${t('connected')}</span></p>`
+    : `<button type="button" class="primary" data-act="connect" data-k="cta" ${ready && !connect.busy && !UI.pending ? '' : 'disabled'}>${connect.busy ? icon('spin', 'spin') + t('connecting') : t('cta_connect')}</button>`;
+  return `<h1>${t('con_h')}</h1><p class="lede">${t('con_sub')}</p>
+    <ol class="steplist">${rows}</ol>${errorLine()}
+    <div class="actions">${connect.ok ? '' : `<button type="button" class="text-btn" data-act="later" data-k="later">${t('later')}</button>`}${primary}</div>`;
+}
+
+function outcomeText(k) {
+  const o = SV.outcomes[k];
+  const restart = k === 'gemini' ? crumbs(t('next_gemini')) : t('next_restart');
+  if (!o || o.code === 'add' || o.code === 'PASS') return restart;
+  if (o.code === 'replace') return `${restart}<br><span class="faint">${t('replaced_suffix')}</span>`;
+  if (o.code === 'same') return t('out_same');
+  if (o.code === 'elsewhere') return t('out_elsewhere');
+  if (o.code === 'skills') return t('out_skills', { n: o.conflicts });
+  return `<span data-tip="${esc(o.reason)}">${t('out_error')}</span>`;
+}
+
+function vDone() {
+  const status = SV.connected
+    ? `<p class="okline">${icon('check', 'ok')}<span>${t('done_connected')}</span></p>`
+    : `<p class="lede">${t('done_later')} <button type="button" class="text-btn" data-act="to-connect" data-k="connect-now">${t('connect_now')}</button></p>`;
+  const next = SV.picks.length
+    ? `<section class="try"><h2 class="mini">${t('next_h')}</h2><ul class="rows">${SV.picks.map(k => `<li class="row">${appLabel(k)}<span class="next">${outcomeText(k)}</span></li>`).join('')}</ul></section>`
+    : `<p class="lede">${t('files_saved')}</p>`;
+  const tryPrompt = `<section class="try"><h2 class="mini">${t('try_h')}</h2><p class="prompt"><q>${t('try_prompt')}</q>
+      <button type="button" class="icon-btn" data-act="copy" data-k="copy" aria-label="${esc(t('copy'))}" data-tip="${esc(UI.copied ? t('copied') : t('copy'))}">${icon(UI.copied ? 'check' : 'copy', UI.copied ? 'ok' : '')}</button>
+      ${UI.copied ? `<span class="faint" role="status">${t('copied')}</span>` : ''}</p></section>`;
+  return `<h1>${t('done_h')}</h1>${status}${next}${tryPrompt}${errorLine()}
+    <div class="actions"><button type="button" class="primary" data-act="close" data-k="cta" ${UI.pending ? 'disabled' : ''}>${t('cta_close')}</button></div>`;
+}
+
+function vManage() {
+  const d = SV.detect;
+  const conn = SV.connected ? `${icon('check', 'ok')}<span>${t('man_conn_ok')}</span>` : `${icon('dot', 'wait')}<span>${t('man_conn_no')}</span>`;
+  const rows = APPS.map(k => {
+    const entry = SV.manage.apps[k];
+    const real = d.apps[k];
+    let state;
+    if (entry.note === 'added') state = `${icon('check', 'ok')}<span>${t('added')}</span>`;
+    else if (entry.note === 'replaced') state = `${icon('check', 'ok')}<span>${t('replaced')}</span>`;
+    else if (entry.note === 'removed') state = `<span>${t('removed')}</span>`;
+    else if (entry.note === 'same') state = `${icon('check', 'ok')}<span>${t('out_same')}</span>`;
+    else if (entry.note === 'elsewhere') state = `<span data-tip="${esc(real.reg.folder)}">${t('out_elsewhere')}</span>`;
+    else if (entry.note === 'skills') state = `<span>${t('out_skills', { n: entry.outcome?.conflicts ?? 0 })}</span>`;
+    else if (entry.note === 'error') state = `<span data-tip="${esc(entry.outcome?.reason)}">${t('out_error')}</span>`;
+    else if (entry.on) state = `${icon('check', 'ok')}<span>${t('st_registered')}</span>`;
+    else if (!real.found) state = `<span class="faint">${t('missing')}</span><button type="button" class="text-btn" data-act="open-link" data-app="${k}" data-k="get-${k}" data-tip="${esc(t('tip_get'))}">${t('get')} ${icon('ext')}</button>`;
+    else if (real.reg.state === 'elsewhere') state = `<span class="faint" data-tip="${esc(real.reg.folder)}">${t('reg_elsewhere')}</span>`;
+    else state = `<span class="faint">${t('found')}</span>`;
+    const toggle = `<button type="button" role="switch" class="switch" aria-checked="${Boolean(entry.on)}" aria-label="${esc(appName(k))}" data-act="toggle" data-app="${k}" data-k="sw-${k}" ${UI.pending ? 'disabled' : ''}><span class="knob"></span></button>`;
+    const confirm = UI.confirm === k ? `<div class="confirm" role="group" aria-label="${esc(t('remove_q', { app: appName(k) }))}"><span>${t('remove_q', { app: esc(appName(k)) })}</span>
+        <button type="button" class="danger-btn" data-act="remove-yes" data-app="${k}" data-k="rm-yes">${t('remove')}</button>
+        <button type="button" class="text-btn" data-act="remove-no" data-app="${k}" data-k="rm-no">${t('cancel')}</button></div>` : '';
+    const plan = SV.plans?.[k];
+    const question = UI.confirmReplace === k && plan
+      ? (plan.code === 'elsewhere' ? t('replace_q_elsewhere', { app: esc(appName(k)) }) : t('replace_q_skills', { app: esc(appName(k)), n: plan.conflicts }))
+      : '';
+    const replace = question ? `<div class="confirm" role="group" aria-label="${esc(question)}"><span>${question}</span>
+        <button type="button" class="text-btn" data-act="replace-yes" data-app="${k}" data-k="rp-yes">${t('replace')}</button>
+        <button type="button" class="text-btn" data-act="replace-no" data-app="${k}" data-k="rp-no">${t('cancel')}</button></div>` : '';
+    return `<li><div class="row">${toggle}${appLabel(k)}<span class="state">${state}</span></div>${confirm}${replace}</li>`;
+  }).join('');
+  const adv = `<div class="adv"><button type="button" class="disclosure quiet" data-act="adv" data-k="adv" aria-expanded="${UI.advOpen}">${icon('sliders')}<span>${t('adv')}</span>${icon('chev', 'chev')}</button>
+    ${UI.advOpen ? `<ul class="adv-list"><li><button type="button" class="text-btn" data-act="reinstall">${t('adv_reinstall')}</button></li></ul>` : ''}</div>`;
+  return `<h1>Premiere UXP MCP</h1>
+    <p class="status-line"><span>${t('man_installed', { v: esc(SV.version) })}</span><span aria-hidden="true">·</span>${conn}<button type="button" class="text-btn" data-act="to-connect" data-k="reconnect">${t('reconnect')}</button></p>
+    <h2 class="mini">${t('apps_h')}</h2><ul class="rows">${rows}</ul>${adv}${errorLine()}`;
+}
+
+function renderChrome() {
+  document.documentElement.lang = UI.lang || 'ko';
+  document.title = t('title');
+  $('#ver').textContent = SV ? SV.version : '';
+  const steps = $('#steps');
+  const inSetup = SV && SV.phase !== 'manage' && !(SV.phase === 'connect' && SV.connect?.returnTo === 'manage');
+  steps.hidden = !inSetup;
+  steps.setAttribute('aria-label', t('steps'));
+  if (inSetup) {
+    const order = ['select', 'install', 'connect'];
+    const current = SV.phase === 'done' ? 3 : order.indexOf(SV.phase);
+    steps.innerHTML = order.map((k, i) => {
+      const st = i < current ? 'done' : i === current ? 'cur' : 'todo';
+      const mark = st === 'done' ? icon('check', 'ok') : `<span class="num" aria-hidden="true">${i + 1}</span>`;
+      return `<li class="${st}" ${st === 'cur' ? 'aria-current="step"' : ''}>${mark}<span>${t('st_' + k)}</span>${st === 'done' ? `<span class="sr-only">${t('sr_ok')}</span>` : ''}</li>`;
+    }).join('');
+  } else steps.innerHTML = '';
+  const button = (key, name, label, pressed) => `<button type="button" class="icon-btn" data-act="tool-${key}" data-k="tool-${key}" aria-label="${esc(label)}" data-tip="${esc(label)}" ${pressed === null ? '' : `aria-pressed="${pressed}"`}>${icon(name)}</button>`;
+  $('#tools').innerHTML = [
+    button('lang', 'globe', t('tip_lang'), null),
+    button('help', 'help', t('tip_help'), UI.helpOpen),
+    SV && SV.run ? button('log', 'term', t('tip_log'), UI.logOpen) : '',
+    SV ? button('folder', 'folder', `${t('tip_folder')} — ${SV.packageRoot}`, null) : ''
+  ].join('');
+  const help = $('#help');
+  help.hidden = !UI.helpOpen;
+  help.innerHTML = UI.helpOpen ? `<div class="help-head"><h2>${t('help_h')}</h2><button type="button" class="icon-btn" data-act="help-close" data-k="help-close" aria-label="${esc(t('close'))}" data-tip="${esc(t('close'))}">${icon('close')}</button></div>
+    <ul><li>${t('help_1')}</li><li>${t('help_2')}</li><li>${t('help_3')}</li></ul>` : '';
+}
+function render() {
+  const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+  renderChrome();
+  const view = $('#view');
+  if (UI.closed) view.innerHTML = `<h1>${t('closed_h')}</h1><p class="lede">${t('closed')}</p>`;
+  else if (!SV) view.innerHTML = UI.lost ? statusLine('err', t('lost')) : statusLine('run', t('loading'));
+  else {
+    const views = { select: vSelect, install: vInstall, connect: vConnect, done: vDone, manage: vManage };
+    view.innerHTML = (UI.lost ? statusLine('err', t('lost')) : '') + views[SV.phase]();
+  }
+  if (focusKey) { const el = document.querySelector(`[data-k="${focusKey}"]`); if (el && !el.disabled) el.focus({ preventScroll: true }); }
+  if (tipTarget && !document.contains(tipTarget)) hideTip();
+}
+function draw(force) {
+  const key = JSON.stringify([SV, UI]);
+  if (!force && key === lastKey) return;
+  lastKey = key;
+  render();
+}
+
+document.addEventListener('click', async event => {
+  const el = event.target.closest('[data-act]');
+  if (!el) return;
+  const app = el.dataset.app;
+  switch (el.dataset.act) {
+    case 'tool-lang': UI.lang = UI.lang === 'ko' ? 'en' : 'ko'; draw(true); break;
+    case 'tool-help': UI.helpOpen = !UI.helpOpen; draw(true); break;
+    case 'help-close': UI.helpOpen = false; draw(true); $('[data-k="tool-help"]').focus(); break;
+    case 'tool-log': case 'log': UI.logOpen = !UI.logOpen; draw(true); break;
+    case 'tool-folder': await act('/api/open-folder'); break;
+    case 'open-link': await act('/api/open-link', { app }); break;
+    case 'ready': UI.readyOpen = !UI.readyOpen; draw(true); break;
+    case 'adv': UI.advOpen = !UI.advOpen; draw(true); break;
+    case 'install':
+      if (await act('/api/install', { apps: UI.picks, manual: UI.manual })) { $('#view').focus(); announce(t('ins_h')); }
+      break;
+    case 'reinstall':
+      if (await act('/api/reinstall')) { $('#view').focus(); announce(t('ins_h')); }
+      break;
+    case 'retry': UI.repairState = null; await act('/api/retry'); break;
+    case 'repair-send': {
+      UI.repairState = 'sending'; draw(true);
+      try {
+        const res = await api('/api/repair', { mode: 'send', error: UI.error || '' });
+        if (res.status === 'SENT') { UI.repairState = 'sent'; UI.repairApp = res.targetApp ? appName(res.targetApp) : 'AI'; }
+        else UI.repairState = 'failed';
+      } catch (error) { UI.repairState = 'failed'; }
+      draw(true);
+      break;
+    }
+    case 'repair-copy': {
+      try {
+        const res = await api('/api/repair', { mode: 'prompt', error: UI.error || '' });
+        if (res.promptText) await navigator.clipboard.writeText(res.promptText);
+      } catch (error) { /* clipboard or endpoint unavailable */ }
+      UI.repairCopied = true; draw(true); setTimeout(() => { UI.repairCopied = false; draw(true); }, 2200);
+      break;
+    }
+    case 'to-connect': if (await act('/api/phase', { to: 'connect' })) $('#view').focus(); break;
+    case 'later': await act('/api/phase', { to: 'later' }); $('#view').focus(); break;
+    case 'connect': await act('/api/connect'); break;
+    case 'copy':
+      try { await navigator.clipboard.writeText(t('try_prompt')); } catch (error) { /* clipboard may be unavailable */ }
+      UI.copied = true; draw(true); setTimeout(() => { UI.copied = false; draw(true); }, 2000);
+      break;
+    case 'close':
+      if (await act('/api/close')) { UI.closed = true; draw(true); setTimeout(() => window.close(), 400); }
+      break;
+    case 'toggle': {
+      const entry = SV.manage.apps[app];
+      if (entry.on) { UI.confirm = app; draw(true); const no = $('[data-k="rm-no"]'); if (no) no.focus(); }
+      else if (CONFLICTS.includes(SV.plans?.[app]?.code)) { UI.confirmReplace = app; draw(true); const no = $('[data-k="rp-no"]'); if (no) no.focus(); }
+      else await act('/api/register', { app, on: true });
+      break;
+    }
+    case 'replace-yes': UI.confirmReplace = null; await act('/api/register', { app, on: true, replace: true }); break;
+    case 'replace-no': UI.confirmReplace = null; draw(true); { const sw = $(`[data-k="sw-${app}"]`); if (sw) sw.focus(); } break;
+    case 'remove-yes': UI.confirm = null; await act('/api/register', { app, on: false }); break;
+    case 'remove-no': UI.confirm = null; draw(true); { const sw = $(`[data-k="sw-${app}"]`); if (sw) sw.focus(); } break;
+    default: break;
+  }
+});
+document.addEventListener('change', event => {
+  const el = event.target;
+  if (el.dataset.act === 'pick') {
+    const set = new Set(UI.picks);
+    if (el.checked) set.add(el.dataset.app); else set.delete(el.dataset.app);
+    UI.picks = APPS.filter(k => set.has(k));
+    draw(true);
+  }
+  if (el.dataset.act === 'manual') { UI.manual = el.checked; draw(true); }
+});
+
+const tip = $('#tip');
+let tipTarget = null;
+let pressTimer = null;
+function showTip(el, text) {
+  tip.textContent = text || el.dataset.tip;
+  tip.classList.add('show');
+  const r = el.getBoundingClientRect();
+  const w = tip.offsetWidth; const h = tip.offsetHeight;
+  const x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+  let y = r.bottom + 6; if (y + h > innerHeight - 8) y = r.top - h - 6;
+  tip.style.left = `${x}px`; tip.style.top = `${y}px`;
+  tipTarget = el;
+}
+function hideTip() { tip.classList.remove('show'); tipTarget = null; }
+document.addEventListener('mouseover', e => { const el = e.target.closest('[data-tip]'); if (el && el.dataset.tip) showTip(el); });
+document.addEventListener('mouseout', e => { const el = e.target.closest('[data-tip]'); if (el && !el.contains(e.relatedTarget)) hideTip(); });
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el && el.dataset.tip && el.matches(':focus-visible')) showTip(el); });
+document.addEventListener('focusout', () => hideTip());
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  hideTip();
+  if (UI.helpOpen) { UI.helpOpen = false; draw(true); $('[data-k="tool-help"]').focus(); }
+});
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  const el = e.target.closest('[data-tip]');
+  if (el) pressTimer = setTimeout(() => showTip(el), 450);
+});
+document.addEventListener('pointerup', () => { clearTimeout(pressTimer); if (tipTarget) setTimeout(hideTip, 1500); });
+
+render();
+poll(true);
+setInterval(poll, 800);
+})();
+</script>
+</body>
+</html>

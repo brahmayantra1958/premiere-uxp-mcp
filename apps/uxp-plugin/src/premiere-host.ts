@@ -1,5 +1,5 @@
 import { pathIsWithin } from '@premiere-uxp/contracts/local-path';
-import { placementIntervalsOverlap, placementDurationTicks } from './placement-interval.js';
+import { placementDurationTicks } from './placement-interval.js';
 import { placeSourceRange } from './host-source-range-placement.js';
 import { readSourceEditability } from './host-source-editability.js';
 import {markContentDispatched,dispatchContent,withMutationPhase} from './host-mutation-phase.js';
@@ -23,7 +23,7 @@ import type { TaskEvent } from "./task-activity.js";
 import { TRACK_TARGETING_REASON, type WorkTarget } from "./work-target.js";
 import { trackTargetingConfigured } from "./track-targeting-client.js";
 import {bindCommandEditTarget,releaseCommandEditTarget} from "./command-edit-target.js";
-import { queryTimelineEntries, projectItems, findProjectItemEntry, findProjectItem, trackItems, findTrackItemEntry, findTrackItemEntriesFromOneTrack, findTrackItem, timelineSelectionSnapshot, inspectTimelineSelection } from "./host-items.js";
+import { queryTimelineEntries, projectItems, findProjectItemEntry, findProjectItemEntries, lookupProjectItemEntries, findProjectItem, trackItems, findTrackItemEntry, findTrackItemEntriesFromOneTrack, findTrackItem, timelineSelectionSnapshot, inspectTimelineSelection } from "./host-items.js";
 import { sequenceSnapshot, targetSequenceSnapshot, sequenceContentSignature } from "./host-sequence.js";
 import {sequenceProjectItem} from './sequence-project-item.js';
 import { componentSnapshot, inspectEffectCatalog, inspectEffects } from "./host-components.js";
@@ -61,11 +61,12 @@ import { isFrameAligned } from "./timing.js";
 import { assessTimelineSelection } from "./timeline-selection.js";
 import { assessLiftRemoval } from "./timeline-removal.js";
 import { assessExactClipMove, exactMoveTicks, moveTicksMatch, planExactClipMove, type MoveTimelineItem } from "./timeline-move.js";
+import { newlyDisplacedByMove, type OrderedTrackItem } from "./track-item-order.js";
 import { assessExactClipTrim, exactTrimTicks, planExactClipTrim, trimTicksMatch, type TrimTimelineItem } from "./timeline-trim.js";
-import { exactTicksFromSeconds, frameTicksFromRate, snapTicksToFrameGrid } from "./tick-conversion.js";
+import { exactTicksFromSeconds, frameTicksFromRate, nearestFrameTicks, snapTicksToFrameGrid } from "./tick-conversion.js";
 import {
   assertLocalScratchPath, asTickTime, LOCAL_SCRATCH_ROOT, normalizeHostPath,
-  PROJECT_ITEM_LIMIT, splitWindowsPath, text, TRACK_ITEM_LIMIT, type AnyRecord, WORKING_SEQUENCE_PREFIX,
+  splitWindowsPath, text, UNBOUNDED_ITEM_LIMIT, type AnyRecord, WORKING_SEQUENCE_PREFIX,
 } from "./host-foundation.js";
 import { PANEL_ENTRYPOINT_ID, PANEL_MODE, PANEL_VERSION } from "./plugin-contract.js";
 import {
@@ -628,10 +629,14 @@ async function duplicateWorkingSequence(args: AnyRecord): Promise<HostResult> {
     if (!createdAfterRename) throw new HostCommandError("SEQUENCE_CLONE_NOT_FOUND", "Cloned sequence disappeared after rename transaction");
     await projectAfterRename.setActiveSequence(createdAfterRename);
     const after = await sequenceSnapshot(createdAfterRename);
+    // Content is compared order-free; a clone lists displaced clips in time order.
     const preserved=sequenceContentSignature(after)===sequenceContentSignature(before.source);
     const pass=text(after.name)===requestedName&&preserved;
+    const displacedCount=(snapshot:AnyRecord)=>(snapshot.trackOrderIssues??[]).reduce((sum:number,track:AnyRecord)=>sum+track.displaced.length,0);
+    const sourceDisplaced=displacedCount(before.source);
     return { status:pass?'pass':preserved?'partial':'unverified',before,
-      hostResult:{cloneTransaction,created:true,createdSequenceId:createdId,renamed:renameResult,contentDispatched:true,...(renameError?{renameError}:{})},after,
+      hostResult:{cloneTransaction,created:true,createdSequenceId:createdId,renamed:renameResult,contentDispatched:true,...(renameError?{renameError}:{}),
+        ...(sourceDisplaced?{trackOrder:{sourceDisplacedClips:sourceDisplaced,cloneDisplacedClips:displacedCount(after),rebuilt:!displacedCount(after)}}:{})},after,
       errors:pass?[]:['Sequence was created; its name or content preservation did not meet the requested postcondition'],
       ...(!pass?{recovery:'Do not clone again. Inspect the exact after.id sequence and its associated project item; archive the inactive root operation if needed, then correct only its name or the observed difference.'}:{}) };
   } catch (error) {
@@ -675,10 +680,11 @@ async function createBin(args: AnyRecord): Promise<HostResult> {
 async function renameProjectItems(args: AnyRecord): Promise<HostResult> {
   const {project} = await mutationContext(args);
   const renames = Array.isArray(args.renames) ? args.renames : [];
+  const entries = await findProjectItemEntries(project, renames.map((rename: AnyRecord) => text(rename.projectItemId)));
   const prepared:Array<{entry:Awaited<ReturnType<typeof findProjectItemEntry>>;name:string}> = [];
   let readbackArgs=args;
-  for(const rename of renames) {
-    const entry = await findProjectItemEntry(project,text(rename.projectItemId));
+  for(const [index,rename] of renames.entries()) {
+    const entry = entries[index]!;
     assertMethod(entry.raw, "createSetNameAction", "ProjectItem.createSetNameAction");
     if(entry.snapshot.kind==='sequence'){
       const clip=await ppro.ClipProjectItem.cast(entry.raw);
@@ -691,11 +697,11 @@ async function renameProjectItems(args: AnyRecord): Promise<HostResult> {
   }
   const hostResult = executeTransaction(project, `Rename ${prepared.length} project items`, () => prepared.map(({ entry, name }) => entry.raw.createSetNameAction(name)));
   const freshProject=(await mutationContext(readbackArgs)).project;
-  const afterItems:Awaited<ReturnType<typeof findProjectItemEntry>>[] = [];
-  for(const {entry} of prepared)afterItems.push(await findProjectItemEntry(freshProject,entry.snapshot.id));
-  const mismatches = prepared.filter(({ entry, name }) => !afterItems.some((item) => item.snapshot.id === entry.snapshot.id && item.snapshot.name === name));
+  const afterById = await lookupProjectItemEntries(freshProject, prepared.map(({ entry }) => text(entry.snapshot.id)));
+  const after = prepared.map(({ entry }) => afterById.get(text(entry.snapshot.id))?.snapshot);
+  const mismatches = prepared.filter(({ name }, index) => after[index]?.name !== name);
   const pass = hostResult && mismatches.length === 0;
-  return { status: pass ? "pass" : "fail", before: prepared.map(({ entry }) => entry.snapshot), hostResult, after: prepared.map(({ entry }) => afterItems.find((item) => item.snapshot.id === entry.snapshot.id)?.snapshot), errors: mismatches.map(({ entry }) => `Renamed project item did not read back: ${entry.snapshot.id}`) };
+  return { status: pass ? "pass" : "fail", before: prepared.map(({ entry }) => entry.snapshot), hostResult, after, errors: mismatches.map(({ entry }) => `Renamed project item did not read back: ${entry.snapshot.id}`) };
 }
 
 async function moveProjectItems(args: AnyRecord): Promise<HostResult> {
@@ -703,60 +709,149 @@ async function moveProjectItems(args: AnyRecord): Promise<HostResult> {
   const ids = Array.isArray(args.projectItemIds) ? args.projectItemIds.map(text) : [];
   const targetEntry = await findProjectItemEntry(project, text(args.targetBinId));
   const target = await ppro.FolderItem.cast(targetEntry.raw);
-  const prepared:Awaited<ReturnType<typeof findProjectItemEntry>>[] = [];
-  for(const id of ids) {
-    const entry = await findProjectItemEntry(project,id);
-    if (!entry?.parentRaw) throw new HostCommandError("PROJECT_ITEM_PARENT_NOT_FOUND", `Project item parent was not found: ${id}`);
+  const prepared = await findProjectItemEntries(project, ids);
+  for(const [index,entry] of prepared.entries()) {
+    if (!entry.parentRaw) throw new HostCommandError("PROJECT_ITEM_PARENT_NOT_FOUND", `Project item parent was not found: ${ids[index]}`);
     assertMethod(entry.parentRaw, "createMoveItemAction", "FolderItem.createMoveItemAction");
-    prepared.push(entry);
   }
   const hostResult = executeTransaction(project, `Move ${prepared.length} project items`, () => prepared.map((entry) => entry.parentRaw.createMoveItemAction(entry.raw, target)));
   const freshProject=(await mutationContext(args)).project;
-  const afterItems:Awaited<ReturnType<typeof findProjectItemEntry>>[] = [];
-  for(const id of ids)afterItems.push(await findProjectItemEntry(freshProject,id));
-  const mismatches = ids.filter((id) => !afterItems.some((item) => item.snapshot.id === id && item.snapshot.parentId === targetEntry.snapshot.id));
+  const afterById = await lookupProjectItemEntries(freshProject, ids);
+  const after = ids.map((id) => afterById.get(id)?.snapshot);
+  const mismatches = ids.filter((_id, index) => after[index]?.parentId !== targetEntry.snapshot.id);
   const pass = hostResult && mismatches.length === 0;
-  return { status: pass ? "pass" : "fail", before: prepared.map((entry) => entry.snapshot), hostResult, after: ids.map((id) => afterItems.find((item) => item.snapshot.id === id)?.snapshot), errors: mismatches.map((id) => `Moved project item did not read back in target bin: ${id}`) };
+  return { status: pass ? "pass" : "fail", before: prepared.map((entry) => entry.snapshot), hostResult, after, errors: mismatches.map((id) => `Moved project item did not read back in target bin: ${id}`) };
 }
 
 async function setProjectItemLabels(args: AnyRecord): Promise<HostResult> {
   const {project} = await mutationContext(args);
   assertWorkingProject(project);
   const labels = Array.isArray(args.labels) ? args.labels : [];
-  const beforeItems = await projectItems(project);
-  const prepared = labels.map((label) => {
-    const entry = beforeItems.find((item) => item.snapshot.id === text(label.projectItemId));
-    if (!entry) throw new HostCommandError("PROJECT_ITEM_NOT_FOUND", `Project item not found: ${text(label.projectItemId)}`);
+  // Targets are exact IDs anywhere in the tree; the 500-item snapshot limit
+  // applies to listings only. One traversal before, one after; only the
+  // labelled items are hydrated.
+  const entries = await findProjectItemEntries(project, labels.map((label: AnyRecord) => text(label.projectItemId)));
+  const prepared = labels.map((label: AnyRecord, index: number) => {
+    const entry = entries[index]!;
     assertMethod(entry.raw, "createSetColorLabelAction", "ProjectItem.createSetColorLabelAction");
     return { entry, colorLabelIndex: Number(label.colorLabelIndex) };
   });
   const hostResult = executeTransaction(project, `Label ${prepared.length} project items`, () => prepared.map(({ entry, colorLabelIndex }) => entry.raw.createSetColorLabelAction(colorLabelIndex)));
-  const afterItems = await projectItems((await mutationContext(args)).project, Infinity);
-  const mismatches = prepared.filter(({ entry, colorLabelIndex }) => !afterItems.some((item) => item.snapshot.id === entry.snapshot.id && item.snapshot.colorLabelIndex === colorLabelIndex));
+  const afterById = await lookupProjectItemEntries((await mutationContext(args)).project, prepared.map(({ entry }) => text(entry.snapshot.id)));
+  const after = prepared.map(({ entry }) => afterById.get(text(entry.snapshot.id))?.snapshot);
+  const mismatches = prepared.filter(({ colorLabelIndex }, index) => after[index]?.colorLabelIndex !== colorLabelIndex);
   const pass = hostResult && mismatches.length === 0;
-  return { status: pass ? "pass" : "fail", before: prepared.map(({ entry }) => entry.snapshot), hostResult, after: prepared.map(({ entry }) => afterItems.find((item) => item.snapshot.id === entry.snapshot.id)?.snapshot), errors: mismatches.map(({ entry }) => `Project item label did not read back: ${entry.snapshot.id}`) };
+  return { status: pass ? "pass" : "fail", before: prepared.map(({ entry }) => entry.snapshot), hostResult, after, errors: mismatches.map(({ entry }) => `Project item label did not read back: ${entry.snapshot.id}`) };
+}
+
+/** Still images keep an arbitrary interpreted timebase (29.97 fps by default).
+ * import_media can reinterpret them at the sequence rate; subclips refuse
+ * between-frame times on whatever grid the still currently has. */
+const STILL_IMAGE_PATTERN = /\.(png|jpe?g|tiff?|bmp|gif|psd|tga|webp|heic|exr|dpx|ai)$/i;
+
+type StillFrameRate = { rate: number; source: "argument" | "sequence"; frameTicks?: string };
+
+/** Resolve stillFrameRate before any import, so a bad value dispatches nothing. */
+async function requestedStillFrameRate(value: unknown, sequence: any): Promise<StillFrameRate | undefined> {
+  if (value === undefined || value === null) return undefined;
+  const preflight = { contentDispatched: false, retryable: false, errorClassification: "preflight" } as const;
+  if (value === "sequence") {
+    let frameTicks = "";
+    try { frameTicks = text(await sequence?.getTimebase?.()); } catch { frameTicks = ""; }
+    if (!/^[1-9]\d*$/.test(frameTicks)) throw new HostCommandError("STILL_FRAME_RATE_UNAVAILABLE", "The target sequence timebase did not read back; pass stillFrameRate as a number", preflight);
+    return { rate: 254016000000 / Number(frameTicks), source: "sequence", frameTicks };
+  }
+  const rate = Number(value);
+  if (typeof value !== "number" || !Number.isFinite(rate) || rate <= 0 || rate > 240) throw new HostCommandError("INVALID_STILL_FRAME_RATE", 'stillFrameRate must be a frame rate above 0 and up to 240, or "sequence"', preflight);
+  const frameTicks = frameTicksFromRate(rate);
+  return { rate, source: "argument", ...(frameTicks ? { frameTicks } : {}) };
+}
+
+/** Same frame grid when both rates have one (29.97 and 30000/1001 agree). */
+function sameFrameRate(a: number, b: number): boolean {
+  const left = frameTicksFromRate(a), right = frameTicksFromRate(b);
+  return left && right ? left === right : Math.abs(a - b) < 1e-3;
+}
+
+/** Reinterpret stills this import created, in one undoable transaction, and
+ * read each rate back. Never throws: the import already happened, so a failed
+ * interpretation leaves a partial result rather than an unknown one. */
+async function interpretImportedStills(project: any, entries: Array<{ raw: any; snapshot: AnyRecord }>, requested: StillFrameRate): Promise<{ report: AnyRecord; errors: string[] }> {
+  const errors: string[] = [], items: AnyRecord[] = [];
+  const targets: Array<{ snapshot: AnyRecord; clip: any; interpretation?: any; before: number }> = [];
+  for (const entry of entries) {
+    try {
+      const clip = await ppro.ClipProjectItem.cast(entry.raw);
+      assertMethod(clip, "createSetFootageInterpretationAction", "ClipProjectItem.createSetFootageInterpretationAction");
+      const interpretation = await clip.getFootageInterpretation();
+      const before = Number(interpretation.getFrameRate());
+      if (sameFrameRate(before, requested.rate)) { targets.push({ snapshot: entry.snapshot, clip, before }); continue; }
+      if (interpretation.setFrameRate(requested.rate) === false) throw Error("FootageInterpretation.setFrameRate returned false");
+      targets.push({ snapshot: entry.snapshot, clip, interpretation, before });
+    } catch (error) {
+      items.push({ id: entry.snapshot.id, path: entry.snapshot.path, status: "fail" });
+      errors.push(`Still frame rate was not set for ${entry.snapshot.path}: ${String(error)}`);
+    }
+  }
+  const pending = targets.filter((target) => target.interpretation);
+  let transaction: boolean | undefined;
+  if (pending.length) {
+    try {
+      transaction = executeTransaction(project, `Interpret ${pending.length} still image(s) at ${Number(requested.rate.toFixed(3))} fps`,
+        () => pending.map((target) => target.clip.createSetFootageInterpretationAction(target.interpretation)));
+    } catch (error) { transaction = false; errors.push(`Still frame rate transaction failed: ${String(error)}`); }
+  }
+  for (const target of targets) {
+    let after: number | undefined;
+    try { after = Number((await target.clip.getFootageInterpretation()).getFrameRate()); } catch { after = undefined; }
+    const pass = after !== undefined && Number.isFinite(after) && sameFrameRate(after, requested.rate);
+    items.push({ id: target.snapshot.id, path: target.snapshot.path, before: target.before, after, changed: Boolean(target.interpretation), status: pass ? "pass" : "fail" });
+    if (!pass) errors.push(`Still frame rate for ${target.snapshot.path} read back as ${after ?? "unavailable"}, not ${requested.rate}`);
+  }
+  return { report: { requested: requested.rate, source: requested.source, ...(requested.frameTicks ? { frameTicks: requested.frameTicks } : {}), ...(transaction !== undefined ? { transaction } : {}), items }, errors };
 }
 
 async function importMedia(args: AnyRecord): Promise<HostResult> {
   let contentDispatched=false;
   try {
-  const { project } = await mutationContext(args);
+  const { project, sequence } = await mutationContext(args);
   assertMethod(project, "importFiles", "Project.importFiles");
   const paths = Array.isArray(args.filePaths) ? args.filePaths.map(text) : [];
+  const stillRate = await requestedStillFrameRate(args.stillFrameRate, sequence);
   const before = (await projectItems(project, Infinity)).map((item) => item.snapshot);
   const existingPaths = new Set(before.flatMap((item) => item.path ? [normalizeHostPath(item.path)] : []));
   const newPaths = paths.filter((candidate) => !existingPaths.has(normalizeHostPath(candidate)));
-  if (!newPaths.length) return { status: "pass", before: { count: before.length }, hostResult: { imported: [], skippedAlreadyImported: paths }, after: { count: before.length, imported: [] }, errors: [] };
+  // Reinterpreting an existing still could retime clips already on a timeline,
+  // so stillFrameRate covers only the stills this call imports.
+  const existingStills = stillRate ? paths.filter((candidate) => existingPaths.has(normalizeHostPath(candidate)) && STILL_IMAGE_PATTERN.test(candidate)) : [];
+  const existingStillNote = existingStills.length
+    ? [`stillFrameRate applies only to stills this call imports; already imported, not reinterpreted: ${existingStills.join(", ")}. Use the frame-aligned times create_subclip suggests for them.`] : [];
+  const notReinterpreted = existingStills.map((path) => ({ path, reason: "already_imported" }));
+  if (!newPaths.length) return { status: existingStills.length ? "partial" : "pass", before: { count: before.length }, hostResult: { imported: [], skippedAlreadyImported: paths },
+    after: { count: before.length, imported: [], ...(stillRate ? { stillInterpretation: { requested: stillRate.rate, source: stillRate.source, items: [], notReinterpreted } } : {}) }, errors: existingStillNote };
   let target = await project.getRootItem();
   if (args.binId) target = await findProjectItem(project, text(args.binId));
   contentDispatched=true;
   const hostResult = await dispatchContent(()=>project.importFiles(newPaths, true, target, false));
   const readbackProject = (await mutationContext(args)).project;
-  const after = (await projectItems(readbackProject, Infinity)).map((item) => item.snapshot);
+  const afterEntries = await projectItems(readbackProject, Infinity);
+  const after = afterEntries.map((item) => item.snapshot);
   const importedPaths = new Set(after.flatMap((item) => item.path ? [normalizeHostPath(item.path)] : []));
   const missing = newPaths.filter((candidate) => !importedPaths.has(normalizeHostPath(candidate)));
   const pass = Boolean(hostResult) && missing.length === 0;
-  return { status: pass ? "pass" : "fail", before: { count: before.length }, hostResult: { returned: hostResult, skippedAlreadyImported: paths.filter((candidate) => existingPaths.has(normalizeHostPath(candidate))) }, after: { count: after.length, imported: newPaths.filter((p) => !missing.includes(p)), importedItems: after.filter(item => !before.some(old => old.id===item.id) && item.path && newPaths.some(p=>normalizeHostPath(p)===normalizeHostPath(item.path))) }, errors: missing.map((p) => `Imported path missing from project readback: ${p}`) };
+  const beforeIds = new Set(before.map((item) => item.id));
+  const importedEntries = afterEntries.filter((entry) => !beforeIds.has(entry.snapshot.id) && entry.snapshot.path && newPaths.some((p) => normalizeHostPath(p) === normalizeHostPath(entry.snapshot.path)));
+  const errors = missing.map((p) => `Imported path missing from project readback: ${p}`);
+  let stillInterpretation: AnyRecord | undefined;
+  if (stillRate) {
+    const stills = importedEntries.filter((entry) => STILL_IMAGE_PATTERN.test(text(entry.snapshot.path)));
+    const interpreted = stills.length ? await interpretImportedStills(readbackProject, stills, stillRate) : { report: { requested: stillRate.rate, source: stillRate.source, items: [] }, errors: [] };
+    stillInterpretation = { ...interpreted.report, ...(notReinterpreted.length ? { notReinterpreted } : {}) };
+    errors.push(...interpreted.errors, ...existingStillNote);
+  }
+  const status = !pass ? "fail" : errors.length ? "partial" : "pass";
+  return { status, before: { count: before.length }, hostResult: { returned: hostResult, skippedAlreadyImported: paths.filter((candidate) => existingPaths.has(normalizeHostPath(candidate))) },
+    after: { count: after.length, imported: newPaths.filter((p) => !missing.includes(p)), importedItems: importedEntries.map((entry) => entry.snapshot), ...(stillInterpretation ? { stillInterpretation } : {}) }, errors };
   } catch(error) {
     if(contentDispatched)throw error;
     return {status:'fail',hostResult:{contentDispatched:false},errors:[String(error)]};
@@ -775,8 +870,17 @@ async function attachProxy(args: AnyRecord): Promise<HostResult> {
   return { status: pass ? "pass" : "fail", before, hostResult, after, errors: pass ? [] : ["Proxy path did not read back from Premiere"] };
 }
 
+/** Project panel columns as ColumnID -> value. Subclip bounds are exact tick
+ * strings there even when ClipProjectItem.getInPoint returns a sentinel. */
+function projectColumnValues(raw: unknown): Map<string, string> {
+  const rows = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const values = new Map<string, string>();
+  if (Array.isArray(rows)) for (const row of rows) if (row && typeof row === "object" && typeof row.ColumnID === "string") values.set(row.ColumnID, String(row.ColumnValue ?? ""));
+  return values;
+}
+
 async function createSubclip(args: AnyRecord): Promise<HostResult> {
-  const {project} = await mutationContext(args);
+  const {project, sequence} = await mutationContext(args);
   assertWorkingProject(project);
   const name = text(args.name);
   const beforeItems = (await projectItems(project,Infinity)).map(item=>item.snapshot);
@@ -798,23 +902,39 @@ async function createSubclip(args: AnyRecord): Promise<HostResult> {
   const sourceClip=await ppro.ClipProjectItem.cast(sourceItem);
   assertMethod(sourceClip,"createSubClipAction","ClipProjectItem.createSubClipAction");
   // Premiere truncates a sub-frame out point (5.333333 s became 159 frames at
-  // 30 fps). Snap float noise to the source frame grid and refuse real
-  // between-frame times before dispatch; audio-only subclips stay sample-exact.
+  // 30 fps). Snap decimal noise to the source frame grid and refuse real
+  // between-frame times before dispatch. Audio-only subclips have no frame
+  // grid: they snap to the sequence grid only within the same noise, so a
+  // 111.133333 s end places as 3334 frames, and otherwise stay sample-exact.
   let startTicks = exactTicksFromSeconds(start), endTicks = exactTicksFromSeconds(end);
   let frameGrid: AnyRecord = { status: "unavailable" };
   if (args.takeVideo !== false && typeof sourceClip.getFootageInterpretation === "function") {
-    let frameTicks: string | undefined;
-    try { frameTicks = frameTicksFromRate((await sourceClip.getFootageInterpretation())?.getFrameRate?.()); } catch { frameTicks = undefined; }
+    let frameTicks: string | undefined, rate: unknown;
+    try { rate = (await sourceClip.getFootageInterpretation())?.getFrameRate?.(); frameTicks = frameTicksFromRate(rate); } catch { frameTicks = undefined; }
     if (frameTicks) {
       const snapStart = snapTicksToFrameGrid(startTicks, frameTicks), snapEnd = snapTicksToFrameGrid(endTicks, frameTicks);
       const off = !snapStart ? { field: "startSeconds", value: start, ticks: startTicks } : !snapEnd ? { field: "endSeconds", value: end, ticks: endTicks } : undefined;
       if (off) {
         const frame = BigInt(frameTicks), earlier = BigInt(off.ticks) / frame, toSeconds = (frames: bigint) => (Number(frames * frame) / 254016000000).toFixed(6);
-        throw new HostCommandError("SUBCLIP_TIME_OFF_FRAME_GRID", `${off.field} ${off.value} falls between source frames; use ${toSeconds(earlier)} (frame ${earlier}) or ${toSeconds(earlier + 1n)} (frame ${earlier + 1n})`,
+        let mediaPath = "";
+        try { mediaPath = text(await sourceClip.getMediaFilePath?.()); } catch { mediaPath = ""; }
+        const stillHint = STILL_IMAGE_PATTERN.test(mediaPath)
+          ? ` The source is a still image interpreted at ${Number(rate).toFixed(3)} fps; import it with stillFrameRate set to the sequence frame rate (for example 30) so those times land on its grid.`
+          : "";
+        throw new HostCommandError("SUBCLIP_TIME_OFF_FRAME_GRID", `${off.field} ${off.value} falls between source frames; use ${toSeconds(earlier)} (frame ${earlier}) or ${toSeconds(earlier + 1n)} (frame ${earlier + 1n}).${stillHint}`,
           { contentDispatched: false, retryable: false, errorClassification: "preflight" });
       }
       startTicks = snapStart!.ticks; endTicks = snapEnd!.ticks;
       frameGrid = { status: "source_frame_grid", frameTicks, startFrame: snapStart!.frame, endFrame: snapEnd!.frame, startSnapped: snapStart!.snapped, endSnapped: snapEnd!.snapped };
+    }
+  } else if (args.takeVideo === false) {
+    let sequenceFrameTicks: string | undefined;
+    try { const timebase = text(await sequence?.getTimebase?.()); sequenceFrameTicks = /^[1-9]\d*$/.test(timebase) ? timebase : undefined; } catch { sequenceFrameTicks = undefined; }
+    if (sequenceFrameTicks) {
+      const snapStart = snapTicksToFrameGrid(startTicks, sequenceFrameTicks), snapEnd = snapTicksToFrameGrid(endTicks, sequenceFrameTicks);
+      if (snapStart) startTicks = snapStart.ticks;
+      if (snapEnd) endTicks = snapEnd.ticks;
+      frameGrid = { status: "sequence_frame_grid", frameTicks: sequenceFrameTicks, startOnGrid: Boolean(snapStart), endOnGrid: Boolean(snapEnd), startSnapped: Boolean(snapStart?.snapped), endSnapped: Boolean(snapEnd?.snapped) };
     }
   }
   const startTime = tickTimeFromTicks(startTicks), endTime = tickTimeFromTicks(endTicks);
@@ -827,26 +947,42 @@ async function createSubclip(args: AnyRecord): Promise<HostResult> {
     { takeVideo: args.takeVideo !== false, takeAudio: args.takeAudio !== false },
   )]);
   const currentProject = (await mutationContext(args)).project;
-  const afterItems = (await projectItems(currentProject,Infinity)).map(item=>item.snapshot);
+  const afterEntries = await projectItems(currentProject,Infinity);
+  const afterItems = afterEntries.map(item=>item.snapshot);
   const beforeIds=new Set(beforeItems.map(item=>item.id));
   const candidates=afterItems.filter(item=>item.name===name&&!beforeIds.has(item.id));
   const created=candidates.length===1?candidates[0]:undefined;
+  // Read bounds through the wrapper from this same traversal. A second lookup
+  // missed a just-created item (f5bc1d51) and turned a made subclip into an
+  // unknown result; a failed bounds read now leaves a partial result instead.
+  const createdEntry = created ? afterEntries.find(entry=>entry.snapshot.id===created.id) : undefined;
   let range: AnyRecord | undefined;
   let rangeReadback = "unavailable";
-  if (created) {
-    const createdClip = await ppro.ClipProjectItem.cast(await findProjectItem(currentProject,created.id));
+  if (createdEntry) {
+    const mediaType = args.takeVideo===false?ppro.Constants.MediaType.AUDIO:ppro.Constants.MediaType.VIDEO;
     try {
-      const candidate = {
-        inPoint: asTickTime(await createdClip.getInPoint(args.takeVideo===false?ppro.Constants.MediaType.AUDIO:ppro.Constants.MediaType.VIDEO)),
-        outPoint: asTickTime(await createdClip.getOutPoint(args.takeVideo===false?ppro.Constants.MediaType.AUDIO:ppro.Constants.MediaType.VIDEO)),
-      };
+      const createdClip = await ppro.ClipProjectItem.cast(createdEntry.raw);
+      const candidate = { inPoint: asTickTime(await createdClip.getInPoint(mediaType)), outPoint: asTickTime(await createdClip.getOutPoint(mediaType)) };
       if (candidate.inPoint.seconds >= 0 && candidate.outPoint.seconds >= 0) {
         range = candidate;
         rangeReadback = "available";
       } else rangeReadback = "host-sentinel";
-    } catch { /* audio-only or host does not expose subclip bounds */ }
+    } catch { /* host does not expose subclip bounds; try the project columns */ }
+    if (!range) {
+      try {
+        const columns = projectColumnValues(await ppro.Metadata.getProjectColumnsMetadata(createdEntry.raw));
+        const subclipStart = columns.get("Column.Intrinsic.SubclipStart") ?? "", subclipEnd = columns.get("Column.Intrinsic.SubclipEnd") ?? "";
+        if (/^\d+$/.test(subclipStart) && /^\d+$/.test(subclipEnd)) {
+          range = { inPoint: { ticks: subclipStart, seconds: Number(subclipStart) / 254016000000 }, outPoint: { ticks: subclipEnd, seconds: Number(subclipEnd) / 254016000000 } };
+          rangeReadback = "project_columns";
+        }
+      } catch { /* columns unavailable: keep the partial result */ }
+    }
   }
-  const rangePass = range && range.inPoint?.ticks === requestedRange.inPoint.ticks && range.outPoint?.ticks === requestedRange.outPoint.ticks;
+  // Audio-only bounds may be stored on the audio sample grid; allow under 1 ms there.
+  const tolerance = args.takeVideo === false ? 254016000n : 0n;
+  const near = (actual: unknown, expected: string) => /^\d+$/.test(String(actual)) && (BigInt(String(actual)) > BigInt(expected) ? BigInt(String(actual)) - BigInt(expected) : BigInt(expected) - BigInt(String(actual))) <= tolerance;
+  const rangePass = Boolean(range && near(range.inPoint?.ticks, requestedRange.inPoint.ticks) && near(range.outPoint?.ticks, requestedRange.outPoint.ticks));
   const createdPass = hostResult && Boolean(created);
   const status = createdPass && (rangePass || !range) ? (rangePass ? "pass" : "partial") : "fail";
   return {
@@ -856,7 +992,7 @@ async function createSubclip(args: AnyRecord): Promise<HostResult> {
     after: { count: afterItems.length, created, range, rangeReadback,
       requestedRange, frameGrid },
     errors: status === "pass" ? [] : status === "partial"
-      ? ["Premiere created the subclip but returned an unavailable in/out sentinel; verify the hard-bounded duration after timeline placement"]
+      ? ["Premiere created the subclip but its bounds did not read back (host sentinel and project columns unavailable); verify the hard-bounded duration after timeline placement"]
       : ["Created subclip or its source range did not read back from Premiere"],
   };
 }
@@ -891,14 +1027,22 @@ async function placeClips(args: AnyRecord): Promise<HostResult> {
   const frameTicks=text(await sequence.getTimebase()),frameSeconds=Number(frameTicks)/254016000000;
   if(!Number.isFinite(frameSeconds)||frameSeconds<=0)throw Error('PLACEMENT_TIMEBASE_REQUIRED');
   const durations=new Map(placements.filter(p=>p.expectedDurationSeconds!==undefined).map(p=>[p,placementDurationTicks(Number(p.expectedDurationSeconds),frameTicks)]));
-  const duration=(p:AnyRecord)=>durations.has(p)?Number(durations.get(p))/254016000000:frameSeconds;
+  // Premiere puts a placed clip on the nearest sequence frame (46.533333 and
+  // 46.533366667 s both land on frame 1396). Check and dispatch that frame, so
+  // decimal noise at a shared cut is never read as the neighbouring clip.
+  const frame=BigInt(frameTicks);
+  const starts=new Map(placements.map(p=>[p,BigInt(nearestFrameTicks(exactTicksFromSeconds(Number(p.timeSeconds)),frame))]));
+  const startTicks=(p:AnyRecord)=>starts.get(p)!;
+  const endTicks=(p:AnyRecord)=>startTicks(p)+(durations.has(p)?BigInt(durations.get(p)!):frame);
+  const seconds=(ticks:bigint|string)=>Number(ticks)/254016000000;
+  const span=(start:bigint|string,end:bigint|string)=>`frames ${BigInt(start)/frame}-${BigInt(end)/frame} (${seconds(start).toFixed(6)}-${seconds(end).toFixed(6)} s)`;
   const close=(a:number,b:number)=>Math.abs(a-b)<frameSeconds/2;
   const streams=(p:AnyRecord):Array<'video'|'audio'>=>p.expectedMediaTypes??['video','audio'];
   const track=(p:AnyRecord,m:string)=>Number(m==='video'?p.videoTrackIndex??0:p.audioTrackIndex??0);
   const readRange=async(p:AnyRecord)=>{
     const items:AnyRecord[]=[];
     for(const mediaType of streams(p)) {
-      const read=await queryTimelineEntries(sequence,{mediaType,trackIndex:track(p,mediaType),startSeconds:Number(p.timeSeconds),endSeconds:Number(p.timeSeconds)+duration(p),limit:100});
+      const read=await queryTimelineEntries(sequence,{mediaType,trackIndex:track(p,mediaType),startSeconds:seconds(startTicks(p)),endSeconds:seconds(endTicks(p)),limit:100});
       if(read.page.hasMore||read.page.scanTruncated)throw Error('PLACEMENT_RANGE_INCOMPLETE');
       items.push(...read.entries.map(e=>e.snapshot));
     }
@@ -909,14 +1053,16 @@ async function placeClips(args: AnyRecord): Promise<HostResult> {
   for(const placement of placements) {
     if(placement.requireEmpty&&(!(placement.expectedDurationSeconds>0)||!placement.expectedMediaTypes?.length||placement.mode!=='overwrite'))throw Error('EMPTY_PLACEMENT_REQUIRES_DURATION_STREAMS_AND_OVERWRITE');
     const item=await findProjectItem(project,text(placement.projectItemId));
-    prepared.push({item,time:tickFromSeconds(Number(placement.timeSeconds)),placement});
+    prepared.push({item,time:tickTimeFromTicks(String(startTicks(placement))),placement});
   }
   const beforeItems:AnyRecord[]=[];
   for(let i=0;i<placements.length;i++) {
     const p=placements[i]!,items=await readRange(p);beforeItems.push(...items);
     if(!p.requireEmpty)continue;
-    if(items.length)throw new HostCommandError('PLACEMENT_RANGE_OCCUPIED','Requested destination range now contains a clip; no placement dispatched');
-    for(const other of placements.slice(0,i))if((other.requireEmpty||p.requireEmpty)&&streams(p).some(m=>streams(other).includes(m)&&track(p,m)===track(other,m))&&placementIntervalsOverlap(Number(p.timeSeconds),duration(p),Number(other.timeSeconds),duration(other)))throw Error('PLACEMENT_REQUESTS_OVERLAP');
+    if(items.length)throw new HostCommandError('PLACEMENT_RANGE_OCCUPIED',`Requested destination range ${span(startTicks(p),endTicks(p))} contains ${items.length} clip(s): `
+      +items.slice(0,5).map(item=>`${text(item.name)||text(item.id)} [${item.mediaType} track ${item.trackIndex}, ${span(text(item.start?.ticks)||'0',text(item.end?.ticks)||'0')}]`).join('; ')+'; no placement dispatched',
+      {contentDispatched:false,retryable:false,errorClassification:'preflight'});
+    for(const other of placements.slice(0,i))if((other.requireEmpty||p.requireEmpty)&&streams(p).some(m=>streams(other).includes(m)&&track(p,m)===track(other,m))&&startTicks(p)<endTicks(other)&&startTicks(other)<endTicks(p))throw Error('PLACEMENT_REQUESTS_OVERLAP');
   }
   contentDispatched=true;
   const hostResult=executeTransaction(project, `Place ${prepared.length} project items`,()=>prepared.map(({item,time,placement:p})=>p.mode==='overwrite'
@@ -925,11 +1071,11 @@ async function placeClips(args: AnyRecord): Promise<HostResult> {
   const afterItems:AnyRecord[]=[],placedItemIds:string[]=[],errors:string[]=[];
   for(const p of placements) {
     const items=await readRange(p);afterItems.push(...items);
-    const matches=items.filter(item=>item.projectItemId===p.projectItemId&&close(Number(item.start.seconds),Number(p.timeSeconds)));
+    const matches=items.filter(item=>item.projectItemId===p.projectItemId&&close(Number(item.start.seconds),seconds(startTicks(p))));
     if(!matches.length)errors.push('Placed source missing: '+p.projectItemId);
     for(const m of p.expectedMediaTypes??[])if(matches.filter(item=>item.mediaType===m&&item.trackIndex===track(p,m)).length!==1)errors.push('Expected one placed '+m+' stream: '+p.projectItemId);
     for(const item of matches) {
-      if(durations.has(p)&&String(BigInt(item.end.ticks)-BigInt(item.start.ticks))!==durations.get(p))errors.push('Placed duration differs: '+item.id+'; expected '+durations.get(p)+' ticks after flooring the requested source duration to complete sequence frames; observed '+String(BigInt(item.end.ticks)-BigInt(item.start.ticks))+' ticks. Inspect source bounds and actual placement before recovery; do not replay this operation');
+      if(durations.has(p)&&String(BigInt(item.end.ticks)-BigInt(item.start.ticks))!==durations.get(p))errors.push('Placed duration differs: '+item.id+'; expected '+durations.get(p)+' ticks (decimal noise within 1/10000 frame snapped, otherwise a partial frame dropped); observed '+String(BigInt(item.end.ticks)-BigInt(item.start.ticks))+' ticks. Inspect source bounds and actual placement before recovery; do not replay this operation');
       if(p.expectedSourceInSeconds!==undefined&&!close(Number(item.inPoint?.seconds??NaN),Number(p.expectedSourceInSeconds)))errors.push('Placed source in point differs: '+item.id);
       placedItemIds.push(text(item.id));
     }
@@ -940,7 +1086,7 @@ async function placeClips(args: AnyRecord): Promise<HostResult> {
     editability.push(await readSourceEditability(source, item, placements.find(p => p.projectItemId === item.projectItemId)?.sourceMapping));
   }
   return {status:hostResult&&errors.length===0?'pass':'unverified',before:{sequenceId:await sequenceId(sequence),items:beforeItems},hostResult,after:{sequenceId:await sequenceId(sequence),items:afterItems,editability,
-    placementTiming:placements.map(p=>({projectItemId:p.projectItemId,requestedDurationSeconds:p.expectedDurationSeconds,expectedDurationTicks:durations.get(p),frameTicks,durationRounding:'floor_to_sequence_frame'}))},placedItemIds:[...new Set(placedItemIds)],errors};
+    placementTiming:placements.map(p=>({projectItemId:p.projectItemId,requestedStartSeconds:p.timeSeconds,startTicks:String(startTicks(p)),startRounding:'nearest_sequence_frame',requestedDurationSeconds:p.expectedDurationSeconds,expectedDurationTicks:durations.get(p),frameTicks,durationRounding:'snap_decimal_noise_then_floor'}))},placedItemIds:[...new Set(placedItemIds)],errors};
   } catch(error) {
     if(contentDispatched)throw error;
     return {status:'fail',hostResult:{contentDispatched:false},errors:[String(error)]};
@@ -955,7 +1101,7 @@ async function importCaptionTrack(args: AnyRecord): Promise<HostResult> {
   if (imported.status === "fail") return imported;
 
   let current = await mutationContext(args);
-  const captionItem = (await projectItems(current.project)).find((entry) => normalizeHostPath(text(entry.snapshot.path)) === normalizeHostPath(srtPath));
+  const captionItem = (await projectItems(current.project, Infinity)).find((entry) => normalizeHostPath(text(entry.snapshot.path)) === normalizeHostPath(srtPath));
   if (!captionItem) return { status: "fail", before, hostResult: { imported }, errors: ["Imported SRT project item was not found during readback"] };
 
   assertMethod(ppro.SequenceEditor, "getEditor", "SequenceEditor.getEditor");
@@ -1284,7 +1430,7 @@ async function rollbackClipSplit(
 async function assertSplitTrackOrder(sequence:any,mediaType:string,trackIndex:number):Promise<void>{
   const track=await (mediaType==='audio'?sequence.getAudioTrack(trackIndex):sequence.getVideoTrack(trackIndex));
   const items=await track.getTrackItems(ppro.Constants.TrackItemType.CLIP,false);
-  if(!Array.isArray(items)||items.length>TRACK_ITEM_LIMIT)throw Error('SPLIT_NATIVE_TRACK_ORDER_UNVERIFIED: incomplete native collection');
+  if(!Array.isArray(items))throw Error('SPLIT_NATIVE_TRACK_ORDER_UNVERIFIED: incomplete native collection');
   let previous:bigint|undefined;
   for(const item of items){
     const start=BigInt(asTickTime(await item.getStartTime()).ticks);
@@ -1706,6 +1852,14 @@ async function moveClips(args: AnyRecord): Promise<HostResult> {
   tickTimeFromTicks(ticks.offsetTicks);
   const inverseOffsetTicks = (-BigInt(ticks.offsetTicks)).toString();
   tickTimeFromTicks(inverseOffsetTicks);
+  // createMoveAction keeps the clip at its old index in the track's item list.
+  // A clip moved past other clips leaves the list out of time order, and
+  // Premiere then plays those clips black or hides them (track-item-order.ts).
+  const displaced = newlyDisplacedByMove(before.items as unknown as OrderedTrackItem[], text(entry.snapshot.id), ticks.startTicks);
+  if (displaced.length) {
+    const names = displaced.slice(0, 5).map((item) => `"${item.name || item.id}"`).join(", ") + (displaced.length > 5 ? ", ..." : "");
+    throw new HostCommandError("MOVE_WOULD_BREAK_TRACK_ORDER", `No edit was made. Premiere keeps a moved clip at its old place in the track's clip list, so this move would leave ${displaced.length} clip(s) on ${plan.mediaType} track ${Number(plan.trackIndex) + 1} out of time order (${names}); Premiere then plays them black or hides them in the timeline. Create the clip at its final position instead: place_clips with sourceRange when get_agent_context advertises it, or a full-original overwrite whose head trim lands on the final position. Moving a clip between its neighbouring clips is still allowed. duplicate_working_sequence rebuilds a sequence that is already affected.`);
+  }
   const beforeComponents = await componentSnapshot(entry.raw);
   const hostResult = executeTransaction(project, `Move exact ${plan.mediaType} clip`, () => [entry.raw.createMoveAction(tickTimeFromTicks(ticks.offsetTicks))]);
   const after = await targetSequenceSnapshot(args);
@@ -3820,16 +3974,16 @@ export class PremiereHost {
       case "inspect_sequence": return sequenceSnapshot(await activeSequence());
       case "inspect_media": {
         const items = (await projectItems(await activeProject())).map((item) => item.snapshot);
-        return { items, limit: PROJECT_ITEM_LIMIT, truncated: items.length >= PROJECT_ITEM_LIMIT };
+        return { items, limit: UNBOUNDED_ITEM_LIMIT, truncated: false };
       }
       case "inspect_proxies": {
         const items = (await projectItems(await activeProject())).map((item) => item.snapshot);
-        return { items: items.filter((item) => item.kind === "clip").map((item) => ({ id: item.id, name: item.name, path: item.path, hasProxy: item.hasProxy, proxyPath: item.proxyPath, offline: item.offline })), limit: PROJECT_ITEM_LIMIT, truncated: items.length >= PROJECT_ITEM_LIMIT };
+        return { items: items.filter((item) => item.kind === "clip").map((item) => ({ id: item.id, name: item.name, path: item.path, hasProxy: item.hasProxy, proxyPath: item.proxyPath, offline: item.offline })), limit: UNBOUNDED_ITEM_LIMIT, truncated: false };
       }
       case "inspect_markers": return inspectMarkers();
       case "inspect_effects": {
         const items = await inspectEffects();
-        return { items, limit: TRACK_ITEM_LIMIT, truncated: items.length >= TRACK_ITEM_LIMIT };
+        return { items, limit: UNBOUNDED_ITEM_LIMIT, truncated: false };
       }
       case "inspect_effect_catalog": return inspectEffectCatalog();
       case "inspect_timeline_selection": return inspectTimelineSelection();
@@ -3920,6 +4074,62 @@ export class PremiereHost {
       this.projectLifecycle.assertReady(); return inspectProject();
     }) as AnyRecord; }
     catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
+  }
+
+  /** User-initiated jump from a panel task row or mini-timeline pin. Queued behind
+   * active host commands so it never interrupts an in-flight edit with CONTEXT_CHANGED. */
+  async navigateToWorkTarget(target: WorkTarget): Promise<AnyRecord> {
+    try {
+      return await this.commandQueue.run(
+        { version: 1, id: `panel-jump-${++this.contextReadId}`, command: "panel_jump_target", args: {}, timeoutMs: 15_000 },
+        async () => {
+          this.projectLifecycle.assertReady();
+          const project = await activeProject();
+          let sequence: any;
+          const candidates = await project.getSequences();
+          for (const candidate of candidates) {
+            if (await sequenceId(candidate) === target.sequenceId) { sequence = candidate; break; }
+          }
+          if (!sequence) {
+            for (const candidate of candidates) {
+              if (text(candidate.name) === target.sequenceName) { sequence = candidate; break; }
+            }
+          }
+          if (!sequence) throw new HostCommandError("SEQUENCE_NOT_FOUND", `Sequence not found: ${target.sequenceName}`);
+          const active = await activeSequence(project).catch(() => undefined);
+          const resolvedId = await sequenceId(sequence);
+          if (!active || await sequenceId(active) !== resolvedId) {
+            assertMethod(project, "openSequence");
+            assertMethod(project, "setActiveSequence");
+            await project.openSequence(sequence);
+            await project.setActiveSequence(sequence);
+          }
+          assertMethod(sequence, "setPlayerPosition");
+          assertMethod(sequence, "getPlayerPosition");
+          await sequence.setPlayerPosition(tickTimeFromTicks(target.playhead.ticks));
+          if (target.itemIds.length > 0) {
+            const foundEntries = [];
+            for (const clipId of target.itemIds) {
+              try { foundEntries.push(await findTrackItemEntry(sequence, clipId)); } catch { /* Clip may have been trimmed/removed later. */ }
+            }
+            if (foundEntries.length > 0) {
+              try { await liveTrackItemSelection(sequence, foundEntries); } catch { /* Best-effort selection highlight. */ }
+            }
+          }
+          const playhead = asTickTime(await sequence.getPlayerPosition());
+          const frameTicks = typeof sequence.getTimebase === "function" ? text(await sequence.getTimebase()) : target.frameTicks;
+          return {
+            status: "pass",
+            sequenceId: resolvedId,
+            sequenceName: text(sequence.name),
+            playhead,
+            ...(frameTicks ? { frameTicks } : {}),
+          };
+        },
+      ) as AnyRecord;
+    } catch (error) {
+      return { status: "fail", error: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   private async capabilities(): Promise<AnyRecord> {

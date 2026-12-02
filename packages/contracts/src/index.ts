@@ -329,11 +329,15 @@ export const editPlanSchema = z.object({
 export type EditPlan = z.infer<typeof editPlanSchema>;
 
 const workFollowPhaseSchema = z.enum(["before_command", "after_read", "after_command"]);
+export const bridgeClientAgentSchema = z.enum(["codex", "claude", "gemini", "other"]);
+export type BridgeClientAgent = z.infer<typeof bridgeClientAgentSchema>;
+
 export const workTargetRevealSchema = z.object({
   status: z.enum(["pass", "partial"]), phase: workFollowPhaseSchema,
   projectId: z.string(), sequenceId: z.string(), sequenceName: z.string(),
   tracks: z.array(z.object({ mediaType: z.enum(["video", "audio", "caption"]), trackIndex: z.number().int().nonnegative() })),
-  itemIds: z.array(z.string()), playhead: tickTimeSchema, requestedSeconds: z.number().finite().nonnegative().optional(),
+  itemIds: z.array(z.string()), playhead: tickTimeSchema, frameTicks: z.string().regex(/^\d+$/).optional(),
+  requestedSeconds: z.number().finite().nonnegative().optional(),
   sequenceActivation: z.literal("pass"), playheadReadback: z.literal("pass"), clipSelection: z.enum(["pass", "preserved"]),
   trackTargeting: z.enum(["pass", "preserved", "unsupported"]), trackTargetingReason: z.string(),
   trackTargetingReadback: z.record(z.string(), z.unknown()).optional(),
@@ -394,6 +398,7 @@ export const bridgeRequestSchema = z.object({
   args: z.record(z.string(), z.unknown()).default({}),
   timeoutMs: z.number().int().positive().max(300_000).default(15_000),
   readPurpose: z.literal(JOB_PRESERVATION_READ).optional(),
+  agentClient: bridgeClientAgentSchema.optional(),
 }).refine(request => request.readPurpose === undefined || isJobPreservationRead(request.command, request.readPurpose),
   { message: 'Read purpose applies only to internal query_timeline verification', path: ['readPurpose'] });
 export type BridgeRequest = z.infer<typeof bridgeRequestSchema>;

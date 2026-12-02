@@ -40,7 +40,7 @@ export const clipEditInputs = {
   remove_clips: {
     ...namedContext,
     targets: z.array(z.object({...clipGuard,expectedProjectItemId:z.string(),expectedClipName:z.string().optional()})
-      .refine(t=>Boolean(t.expectedProjectItemId)||t.expectedClipName!==undefined,"Timeline-native graphics require expectedClipName")).min(1).max(20,"REMOVE_CLIPS_LIMIT: send at most 20 exact targets per operation, wait for PASS, refresh IDs, then submit the next batch")
+      .refine(t=>Boolean(t.expectedProjectItemId)||t.expectedClipName!==undefined,"Timeline-native graphics require expectedClipName")).min(1)
       .refine(targets => new Set(targets.map(target => target.trackItemId)).size === targets.length, "Track item IDs must be unique"),
     ripple: z.literal(false).default(false),
     operationId,

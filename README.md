@@ -73,9 +73,9 @@ Ask "Cut at 3 seconds," "Close the gaps," "Warm up the color," or "Export a revi
 </td>
 <td width="50%" valign="top">
 
-👀 **See every change as the AI makes it**<br>
-The AI agent moves the playhead and selects each clip as it edits, so you see what it changed on screen.<br>
-<sub lang="ko">AI 에이전트가 작업할 때마다 재생헤드를 옮기고 클립을 선택하므로, 무엇을 고쳤는지 화면에서 바로 볼 수 있습니다.</sub>
+👀 **See every change and jump to any edit**<br>
+The AI agent moves the playhead as it works, and the panel tags each task with the AI app, track (`V`/`A`/`C`), and clickable timecode.<br>
+<sub lang="ko">AI 에이전트가 작업할 때마다 재생헤드를 옮기고, 패널 작업 목록에 AI 앱·트랙(`V`/`A`/`C`)·클릭 이동 타임코드를 표시합니다.</sub>
 
 </td>
 </tr>
@@ -83,8 +83,8 @@ The AI agent moves the playhead and selects each clip as it edits, so you see wh
 <td width="50%" valign="top">
 
 🔁 **Hand off the busywork**<br>
-Tell the AI agent to build captions from an SRT, add titles and transitions, or adjust color and audio across dozens of clips in one request.<br>
-<sub lang="ko">SRT 자막 생성, 타이틀·전환 효과 삽입, 수십 개 클립의 색·소리 조정을 한 번의 요청으로 AI 에이전트에게 맡길 수 있습니다.</sub>
+Tell the AI agent to build captions from an SRT, add titles and transitions, or adjust color and audio across hundreds of clips in one request.<br>
+<sub lang="ko">SRT 자막 생성, 타이틀·전환 효과 삽입, 수백 개 클립의 색·소리 조정을 한 번의 요청으로 AI 에이전트에게 맡길 수 있습니다.</sub>
 
 </td>
 <td width="50%" valign="top">
@@ -149,12 +149,12 @@ You do not need UXP Developer Tool.<br>
 
 1. **Extract** the release ZIP into a folder you will keep, so your AI client can run the MCP server from there.<br>
    <sub lang="ko">배포 ZIP을 계속 보관할 폴더에 풉니다. AI 클라이언트가 그 폴더에서 MCP 서버를 실행합니다.</sub>
-2. **Run Setup** (`Setup.cmd` on Windows, `Setup.command` on macOS) and choose your AI client.<br>
-   <sub lang="ko">Windows는 `Setup.cmd`, macOS는 `Setup.command`를 실행하고 AI 클라이언트를 고릅니다.</sub>
+2. **Run Setup** (`Setup.cmd` on Windows, `Setup.command` on macOS). Setup finds your installed AI apps and shows them in the Setup window—pick the ones you use and click **Install**.<br>
+   <sub lang="ko">Windows는 `Setup.cmd`, macOS는 `Setup.command`를 실행합니다. 설치된 AI 앱이 자동으로 표시되면 쓸 앱을 고르고 **설치**를 누릅니다.</sub>
 3. **Approve Adobe's install prompt,** then open your project and choose **Window → UXP Plugins → Premiere UXP MCP**.<br>
    <sub lang="ko">Adobe 설치 창을 승인한 뒤, 프로젝트를 열고 **Window → UXP Plugins → Premiere UXP MCP**를 선택합니다.</sub>
-4. **Press <kbd>Enter</kbd>** in the Setup window to connect. To connect later, run `Connect.cmd` or `Connect.command`.<br>
-   <sub lang="ko">Setup 창에서 <kbd>Enter</kbd>를 눌러 연결합니다. 나중에 연결하려면 `Connect.cmd`나 `Connect.command`를 실행합니다.</sub>
+4. **Click Connect** in the Setup window. Run `Setup` again anytime to turn AI apps on or off, or run `Connect.cmd` / `Connect.command` to reconnect.<br>
+   <sub lang="ko">설치 창에서 **연결**을 누릅니다. 나중에 `Setup`을 다시 열면 AI 앱 연결을 켜고 끌 수 있고, `Connect.cmd`·`Connect.command`로 다시 연결할 수 있습니다.</sub>
 5. **Open a new session** in your AI client and start editing.<br>
    <sub lang="ko">AI 클라이언트에서 새 세션을 열고 편집을 시작합니다.</sub>
 
@@ -179,8 +179,8 @@ You do not need UXP Developer Tool.<br>
 🍎 **macOS blocked the script?** See the [run instructions](docs/installation.md#macos).<br>
 <sub lang="ko">macOS가 스크립트를 막으면 [실행 안내](docs/installation.md#macos)를 보세요.</sub>
 
-🩺 **Something went wrong?** Follow the [recovery runbook](docs/operator-runbook.md#recovery-decision).<br>
-<sub lang="ko">문제가 생기면 [복구 런북](docs/operator-runbook.md#recovery-decision)을 따르세요.</sub>
+🩺 **Something went wrong?** Click **Repair with AI** in Setup or the Premiere panel to send the error through `local-agent-bridge`, or copy the repair prompt with the clipboard button ([recovery runbook](docs/operator-runbook.md#recovery-decision)). After fixing it, your AI app can ask whether to share a sanitized Git report through the [error-fix skill](skills/USER-premiere-fix-errors-git/SKILL.md).<br>
+<sub lang="ko">문제가 생기면 설치 창이나 Premiere 패널에서 **AI 수리**를 눌러 `local-agent-bridge`로 바로 보내거나, 복사 아이콘으로 수리 프롬프트를 복사하세요([복구 런북](docs/operator-runbook.md#recovery-decision)). 수리가 끝나면 [오류 수리 스킬](skills/USER-premiere-fix-errors-git/SKILL.md)이 AI 앱에서 개인정보를 뺀 Git 제보 여부를 물어봅니다.</sub>
 
 ---
 

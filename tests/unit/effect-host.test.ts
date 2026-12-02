@@ -13,7 +13,7 @@ vi.mock("../../apps/uxp-plugin/src/host-context.js", () => ({
   tickFromSeconds: (s: number) => ({ seconds: s, ticks: String(Math.round(s * 254016000000)) }),
   assertMethod: (o: any, n: string) => { if (typeof o[n] !== "function") throw Error(`Missing ${n}`); },
 }));
-vi.mock("../../apps/uxp-plugin/src/host-foundation.js", () => ({ text: (v: any) => String(v ?? ""), asTickTime: (t: any) => t, LOCAL_SCRATCH_ROOT: "C:\\scratch", TRACK_ITEM_LIMIT: 1000 }));
+vi.mock("../../apps/uxp-plugin/src/host-foundation.js", () => ({ text: (v: any) => String(v ?? ""), asTickTime: (t: any) => t, LOCAL_SCRATCH_ROOT: "C:\\scratch", UNBOUNDED_ITEM_LIMIT: Number.MAX_SAFE_INTEGER }));
 vi.mock("../../apps/uxp-plugin/src/host-items.js", () => ({ findTrackItemEntry: async (...args:any[]) => shared.f.acquireEntry?.(...args) ?? shared.f.entry, findTrackItem: async () => shared.f.entry.raw }));
 import { PremiereHost } from "../../apps/uxp-plugin/src/premiere-host.js";
 import {withMutationPhase} from '../../apps/uxp-plugin/src/host-mutation-phase.js';

@@ -3,7 +3,7 @@ import {guidanceInventory} from './guidance-lib.mjs';
 /** Production-specific replay scripts and cleanup jobs are developer tooling,
  * not a public installation interface. Keep their local package entries intact. */
 export function portablePackage(manifest) {
-  const names=['build','build:native-bridge','typecheck','lint','test','test:watch','check','start','start:pair','start:ready','runtime:status','runtime:stop','dev:server','dev:plugin','package:release','install:prepare','guidance:check','skills:install'];
+  const names=['build','build:native-bridge','typecheck','lint','test','test:watch','check','start','start:pair','start:ready','runtime:status','runtime:stop','dev:server','dev:plugin','package:release','install:prepare','guidance:check','skills:install','setup:gui','error:repair','error:collect','error:report','error:issue','error:push-branch'];
   return {...manifest,scripts:Object.fromEntries(names.map(name=>{
     if(typeof manifest.scripts?.[name]!=='string')throw Error('Missing public package script: '+name);
     return [name,manifest.scripts[name]];

@@ -3,7 +3,7 @@
 get_agent_context의 project.id/sequence.id를 expectedProjectId/expectedSequenceId로 전달한다. 도구가 요구하는 expectedSequenceName은 실제 sequence.name을 사용한다. Project item 이름으로 추측하지 않는다.
 
 - query_timeline: IDs/이름/트랙/시간/선택으로 한정. 기본 20, 최대 100. includeEffects 또는 includeSourceMetadata이면 최대 20. page.hasMore 동안 page.nextOffset을 사용한다.
-- query_media: IDs/이름/직계 binId, 최대 100. 같은 필터의 page.nextCursor를 cursor에 전달하고 offset은 생략한다. nextOffset 방식도 지원한다. 전체 탐색을 500개 요약 inspect_project로 대체하지 않는다.
+- query_media: IDs/이름/직계 binId. ids 개수 제한은 없고, 한 페이지는 최대 100개다. 같은 필터의 page.nextCursor를 cursor에 전달하고 offset은 생략한다. nextOffset 방식도 지원한다. inspect_project·inspect_media는 2026-11-16부터 항목 수 상한 없이 끝까지 읽는다(`projectItemsTruncated`·`truncated`는 늘 false). 그래도 큰 프로젝트의 탐색은 페이지로 읽는 query_media가 가볍다.
 - scanTruncated:true면 전체 부재를 판정하지 않는다. 편집 뒤 cursor/offset과 영향받은 ID/index를 새로 얻는다. 사용자나 다른 작업이 바꿨을 수 있는 대상은 다음 명령 전에 현재 값을 다시 읽는다.
 - 효과 발견은 해당 클립에 includeEffects:true, limit:1. 파라미터 하나는 get_effect_values(detail:"parameter"). 전체 체인은 보존 증거가 필요할 때만 읽는다.
 - 트랙은 0부터 센다(V1=video 0, A2=audio 1). import_media.after.importedItems의 실제 id/path/parentId를 재사용한다. 매 파일마다 전체 프로젝트를 스캔하지 않는다.

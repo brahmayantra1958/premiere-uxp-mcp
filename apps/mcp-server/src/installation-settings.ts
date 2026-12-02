@@ -9,6 +9,7 @@ export const installationSettingsSchema = z.object({
   sourceRoots: z.array(absolutePath).default([]),
   premiereRoot: absolutePath.optional(),
   graphicsRoot: absolutePath.optional(),
+  errorReportRepo: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'Use GitHub <owner>/<repo> format').optional(),
 }).strict();
 
 export function readInstallationSettings(filename: string) {

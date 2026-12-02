@@ -64,6 +64,10 @@ premiere_node=$(/usr/bin/plutil -extract executable raw -o - ./artifacts/install
 
 로그를 공유할 때 토큰·인증파일 내용은 제외한다. 동적 control port는 상태에서 발견하며 6000 같은 Fetch 금지 포트를 고정하지 않는다.
 
+## 오류 로컬 수리와 Git 리포트·브랜치 푸시
+
+설치·연결·도구 실행 중 에러가 발생하면 설치기 또는 Premiere 패널에서 `local-agent-bridge`로 바로 AI 에이전트에게 수리 요청을 보내거나, 미연동 환경에서는 클립보드 아이콘으로 에러 로그 동봉 프롬프트를 복사해 AI 앱에 붙여넣는다. 에이전트는 먼저 사용자의 작업을 이어갈 수 있도록 로컬 복구 또는 소스 패치·빌드·적용을 마치고 readback으로 검증한 뒤, 동봉된 [오류 수리·Git 리포트 스킬](../skills/USER-premiere-fix-errors-git/SKILL.md)에 따라 에이전트 앱에서 사용자에게 물어 동의한 경우에만 마스킹된 GitHub 이슈 리포트(`error:issue`) 또는 별도 `fix/error-*`·`report/error-*` 브랜치 푸시(`error:push-branch`)를 수행한다.
+
 ## 연결·배포 원칙
 
 - MCP 프로필과 현재 tool 목록을 먼저 확인한다. 정상 실행 중 owner runtime을 중복 시작하지 않는다.
@@ -102,6 +106,8 @@ archive를 같은 편집 재제출 허가로 사용하지 않는다. 영향받�
 | 자막·그래픽·전사 | [캡션과 그래픽](../skills/USER-video-edit-premiere/references/captions-graphics.md) |
 | native·Object Mask | [마스크](../skills/USER-video-edit-premiere/references/masks-native.md) |
 | 저장·내보내기·검수 | [검증](../skills/USER-video-edit-premiere/references/verify-deliver.md) |
+
+프로젝트는 `open_working_project`로 연다. Premiere 실행 명령줄로 `.prproj`를 넘기면 Premiere가 "해당 파일 경로가 디스크의 이 위치에 없습니다"를 띄울 수 있다(2026-11-06 agent-bridge 보고, Premiere 자체 동작이라 이 도구 밖).
 
 ## 종료와 인계
 

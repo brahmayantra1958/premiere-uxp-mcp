@@ -4,7 +4,7 @@
 | 의도 | 도구 | 선택·증명 경계 |
 |---|---|---|
 | 시작·연결 | get_agent_context, premiere_ping, get_capabilities | fresh IDs, 실제 배포. ready와 사용자 승인 구분 |
-| 좁은 발견 | query_timeline, query_media | 필터/페이지/상세 한도. truncated 결과는 전체 아님 |
+| 좁은 발견 | query_timeline, query_media | 필터/페이지/상세 한도. 다음 페이지는 nextOffset/nextCursor로 이어 읽음. 항목 수 상한 없음 |
 | 클립 인자 준비 | prepare_clip_edit | 준비 후 실제 편집 호출 필요 |
 | 프로젝트·미디어 | create_bin, rename_project_items, move_project_items, set_project_item_labels, import_media, create_proxy, attach_proxy, create_subclip | 정확한 대상·부모·source readback. source 읽기 전용 |
 | 프로젝트·시퀀스 생성/전환 | create_working_copy, duplicate_working_sequence, create_sequence, activate_sequence | 요청에 필요할 때만 생성. 기존 편집 전제 아님 |

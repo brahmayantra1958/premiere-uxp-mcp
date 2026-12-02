@@ -4,7 +4,7 @@ description: "Premiere의 클립·효과·그래픽을 MCP로 조회하고 편�
 metadata:
   contract_version: "1.0.0"
   display_name: "Premiere MCP 영상 편집"
-  version: "1.0.10"
+  version: "1.0.12"
 ---
 
 # Premiere MCP 영상 편집
@@ -21,7 +21,7 @@ metadata:
 6. terminal receipt의 실제 값·보존을 확인하고 필요한 프레임/음성/화면 근거를 추가한다. 이미 증명된 항목은 반복 조회하지 않는다. [검증·저장·납품](references/verify-deliver.md)을 따른다.
    **배치 뒤 각 클립의 남은 여유를 읽어 보고, 0이면 이유를 말한다.** unknown/null은 미확인으로 남긴다.
 7. 마지막 작업 위치에 남는다. 일반 확인은 화면을 유지하고 지정 대상 조회·편집은 따라간다. 일반 follow 실패는 콘텐츠 결과와 분리한다. 요청 없는 복원 호출을 붙이지 않는다.
-8. dispatch 뒤 timeout은 UNVERIFIED다. 활성 작업은 기다리고, 종료된 작업은 정확한 root ID의 공식 archive로 lease를 해제할 수 있다. 현재 영향을 확인한 뒤 필요한 수정만 새 의도로 실행한다. [복구](references/recovery.md)를 따른다.
+8. dispatch 뒤 timeout은 UNVERIFIED다. 활성 작업은 기다리고, 종료된 작업은 정확한 root ID의 공식 archive로 lease를 해제할 수 있다. 현재 영향을 확인한 뒤 필요한 수정만 새 의도로 실행한다. [복구](references/recovery.md)를 따른다. 실행 중 저장소 코드 버그나 미해결 런타임 오류를 만나면 사용자를 위해 로컬 복구·수정을 먼저 마친 뒤 [오류 수리·Git 리포트 스킬](premiere://guide/fix-errors-git)에 따라 에이전트 앱에서 사용자에게 Git 리포트(이슈 또는 별도 브랜치 푸시) 여부를 확인한다.
 
 ## 필요한 기능만 읽기
 

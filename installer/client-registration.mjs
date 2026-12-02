@@ -157,11 +157,81 @@ export function applyClientRegistration({root,plan}) {
   } finally {if(existsSync(temporary))unlinkSync(temporary);}
 }
 
+function removeCodexConfiguration(text) {
+  const bom=text.startsWith('\uFEFF')?'\uFEFF':'';if(bom)text=text.slice(1);
+  if(!text.trim())return {text:bom,removed:false};
+  const before=parseToml(text),headers=[];
+  if(before.mcp_servers!==undefined&&!object(before.mcp_servers))throw Error('mcp_servers must be a table');
+  for(const match of text.matchAll(/^[\t ]*(\[\[?[^\r\n]+?\]\]?)[\t ]*(?:#[^\r\n]*)?(?:\r?\n|$)/gm)) {
+    try {parseToml(text.slice(0,match.index));headers.push({start:match.index,keys:decodeHeader(match[1])});} catch { /* Not a top-level table header. */ }
+  }
+  const owned=headers.filter(row=>row.keys[0]==='mcp_servers'&&row.keys[1]==='premiere');
+  if(before.mcp_servers?.premiere===undefined)return {text:bom+text,removed:false};
+  if(!owned.length)throw Error('Inline/dotted premiere configuration cannot be safely removed; edit the TOML file manually');
+  let retained='',cursor=0;
+  for(const row of owned) {
+    const index=headers.indexOf(row),end=headers[index+1]?.start??text.length;
+    retained+=text.slice(cursor,row.start);cursor=end;
+  }
+  retained+=text.slice(cursor);
+  const after=retained.trim()?parseToml(retained):{};
+  const without=value=>{const copy={...value};if(copy.mcp_servers){copy.mcp_servers={...copy.mcp_servers};delete copy.mcp_servers.premiere;if(!Object.keys(copy.mcp_servers).length)delete copy.mcp_servers;}return copy;};
+  if(!isDeepStrictEqual(without(before),without(after)))throw Error('Codex removal did not preserve unrelated settings');
+  return {text:bom+retained,removed:true};
+}
+
+function removeJsonConfiguration(text,label) {
+  const bom=text.startsWith('\uFEFF')?'\uFEFF':'';if(bom)text=text.slice(1);
+  if(!text.trim())return {text:bom,removed:false};
+  const before=JSON.parse(text);
+  if(!object(before)||before.mcpServers!==undefined&&!object(before.mcpServers))throw Error(label+' configuration must contain an mcpServers object');
+  if(!before.mcpServers||!Object.hasOwn(before.mcpServers,'premiere'))return {text:bom+text,removed:false};
+  const nextServers={...before.mcpServers};delete nextServers.premiere;
+  const after={...before,mcpServers:nextServers};
+  const eol=text.includes('\r\n')?'\r\n':'\n';
+  return {text:bom+JSON.stringify(after,null,2).replace(/\n/g,eol)+eol,removed:true};
+}
+
+export function unregisterClient({root,client,config,skillsTarget,home,environment}) {
+  const locations=clientLocations(client,{config,skillsTarget,home,environment});
+  if(!existsSync(locations.config))return {client,status:'PASS',removed:false,backup:null,config:locations.config};
+  const before=readConfiguration(locations.config),beforeDigest=hash(before);
+  const remover=client==='codex'?removeCodexConfiguration:text=>removeJsonConfiguration(text,client==='claude'?'Claude':'Gemini');
+  const updated=remover(before);
+  if(!updated.removed)return {client,status:'PASS',removed:false,backup:null,config:locations.config};
+  const backup=path.join(root,'artifacts/client-install-backups',randomUUID(),path.basename(locations.config));
+  const temporary=locations.config+'.premiere-'+randomUUID()+'.tmp';
+  try {
+    mkdirSync(path.dirname(backup),{recursive:true});writeFileSync(backup,before,{mode:0o600});
+    writeFileSync(temporary,updated.text,{mode:0o600,flag:'wx'});
+    if(hash(readConfiguration(locations.config))!==beforeDigest)throw Error('Client configuration changed during unregistration');
+    renameSync(temporary,locations.config);
+    if(readConfiguration(locations.config)!==updated.text)throw Error('Client configuration readback mismatch after removal');
+    const receiptFile=path.join(root,'artifacts/install/client-registration.json');
+    if(existsSync(receiptFile)) {
+      const receipt=JSON.parse(readFileSync(receiptFile,'utf8'));
+      if(receipt.clients)delete receipt.clients[client];
+      writeJson(receiptFile,receipt);
+    }
+    return {client,status:'PASS',removed:true,backup,config:locations.config};
+  } finally {if(existsSync(temporary))unlinkSync(temporary);}
+}
+
+function normalizeClientSelection(client) {
+  if(client==='none')return [];
+  if(client==='both')return ['codex','claude'];
+  const list=Array.isArray(client)?client:typeof client==='string'&&client.includes(',')?client.split(',').map(s=>s.trim()).filter(Boolean):[client];
+  if(!list.length||list.some(item=>!CLIENTS.includes(item))||new Set(list).size!==list.length) {
+    throw Error('--client must be codex, claude, gemini, both, none, or a comma-separated list of unique clients');
+  }
+  return list;
+}
+
 export function registerClients({root,node,client,apply=false,...options}) {
-  if(client==='none')return {status:'MANUAL',clients:[]};
-  if(![...CLIENTS,'both'].includes(client))throw Error('--client must be codex, claude, gemini, both or none');
-  if(client==='both'&&(options.config||options.skillsTarget))throw Error('Custom --config/--skills-target requires one client per invocation');
-  const plans=(client==='both'?['codex','claude']:[client]).map(selected=>planClientRegistration({root,node,client:selected,...options}));
+  if(client==='none'||Array.isArray(client)&&client.length===0)return {status:'MANUAL',clients:[]};
+  const selectedClients=normalizeClientSelection(client);
+  if(selectedClients.length>1&&(options.config||options.skillsTarget))throw Error('Custom --config/--skills-target requires one client per invocation');
+  const plans=selectedClients.map(selected=>planClientRegistration({root,node,client:selected,...options}));
   if(!apply||plans.some(plan=>plan.status==='CONFLICT'))return {status:plans.some(plan=>plan.status==='CONFLICT')?'CONFLICT':'PLANNED',clients:plans.map(publicClientPlan)};
   return {status:'PASS',clients:plans.map(plan=>applyClientRegistration({root,plan}))};
 }

@@ -1,6 +1,6 @@
 param(
   [switch]$PrepareOnly,
-  [ValidateSet('codex','claude','gemini','both','none')][string]$Client,
+  [string]$Client,
   [switch]$NonInteractive,
   [switch]$NoConnect,
   [switch]$Connect,
@@ -9,6 +9,7 @@ param(
   [string]$ClientConfig,
   [string]$SkillsTarget,
   [string]$NativeAddons,
+  [switch]$Console,
   [switch]$Help
 )
 $ErrorActionPreference = 'Stop'
@@ -28,6 +29,14 @@ if (-not (Test-Path -LiteralPath $archive)) {
 }
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $distribution.sha256) { throw 'Node archive checksum mismatch' }
 if (-not (Test-Path -LiteralPath $node)) { Expand-Archive -LiteralPath $archive -DestinationPath $toolsDirectory }
+
+$useConsole = $PrepareOnly -or [bool]$Client -or $NonInteractive -or $NoConnect -or $Connect -or $ReplaceClient -or $ReplaceSkills -or [bool]$ClientConfig -or [bool]$SkillsTarget -or [bool]$NativeAddons -or $Console -or $Help
+if (-not $useConsole) {
+  & $node (Join-Path $PSScriptRoot 'gui.mjs')
+  if ($LASTEXITCODE -ne 0) { throw "Setup GUI failed (exit $LASTEXITCODE)" }
+  exit 0
+}
+
 $arguments = @((Join-Path $PSScriptRoot 'install.mjs'))
 if ($PrepareOnly) { $arguments += '--prepare-only' }
 if ($Client) { $arguments += @('--client', $Client) }
@@ -39,6 +48,7 @@ if ($ReplaceSkills) { $arguments += '--replace-skills' }
 if ($ClientConfig) { $arguments += @('--client-config', $ClientConfig) }
 if ($SkillsTarget) { $arguments += @('--skills-target', $SkillsTarget) }
 if ($NativeAddons) { $arguments += @('--native-addons', $NativeAddons) }
+if ($Console) { $arguments += '--console' }
 if ($Help) { $arguments += '--help' }
 & $node @arguments
 if ($LASTEXITCODE -ne 0) { throw "Installer failed (exit $LASTEXITCODE)" }

@@ -1,6 +1,6 @@
 # AI에게 맡기는 Premiere UXP MCP 설치
 
-이 파일과 **같은 배포 패키지 전체**를 Codex, Claude Code 또는 Gemini(Antigravity)에 제공하고 “이 가이드대로 설치해 줘”라고 요청하세요. 설치기는 선택한 클라이언트의 MCP 항목과 동봉 스킬 4개를 설치합니다. Adobe 제품 설치·계정 로그인·Adobe 확인 창 승인은 사용자가 진행합니다. Windows x64가 1차 지원 환경이며 macOS는 실험적입니다. 다른 PC에서의 전체 설치 검증은 아직 완료하지 않았습니다.
+이 파일과 **같은 배포 패키지 전체**를 Codex, Claude Code 또는 Gemini(Antigravity)에 제공하고 “이 가이드대로 설치해 줘”라고 요청하세요. 설치기는 선택한 클라이언트의 MCP 항목과 동봉 스킬 5개를 설치합니다. Adobe 제품 설치·계정 로그인·Adobe 확인 창 승인은 사용자가 진행합니다. Windows x64가 1차 지원 환경이며 macOS는 실험적입니다. 다른 PC에서의 전체 설치 검증은 아직 완료하지 않았습니다.
 
 ## 에이전트 실행 순서
 
@@ -18,11 +18,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\installer\bootstrap.ps
 /bin/bash Setup.command --client codex --non-interactive --no-connect
 ```
 
-4. **설치 결과를 읽는다.** `artifacts/install/receipt.json`의 `INSTALLED`, 선택 클라이언트별 `PASS`, `skillsVerified: true`, `skillCount: 4`를 확인한다. `PREPARED`는 개발용 빌드만 끝난 상태다. `FAILED`는 실패 단계부터 원인을 해결한다. 기존 다른 MCP 항목과 스킬은 보존한다. 충돌 시 `client-plan.json`을 읽고 해당 `premiere` 항목·스킬 변경을 비교한다. 사용자가 선택한 이전 설치를 교체하는 범위가 확인된 경우에만 `--replace-client` 또는 `--replace-skills`를 사용한다. 백업은 설치 폴더의 `artifacts/client-install-backups`와 `artifacts/skill-install-backups`에 남는다. 구성 파일·로그·토큰을 답변이나 공개 패키지에 복사하지 않는다.
+4. **설치 결과를 읽는다.** `artifacts/install/receipt.json`의 `INSTALLED`, 선택 클라이언트별 `PASS`, `skillsVerified: true`, `skillCount: 5`를 확인한다. `PREPARED`는 개발용 빌드만 끝난 상태다. `FAILED`는 실패 단계부터 원인을 해결한다. 기존 다른 MCP 항목과 스킬은 보존한다. 충돌 시 `client-plan.json`을 읽고 해당 `premiere` 항목·스킬 변경을 비교한다. 사용자가 선택한 이전 설치를 교체하는 범위가 확인된 경우에만 `--replace-client` 또는 `--replace-skills`를 사용한다. 백업은 설치 폴더의 `artifacts/client-install-backups`와 `artifacts/skill-install-backups`에 남는다. 구성 파일·로그·토큰을 답변이나 공개 패키지에 복사하지 않는다.
 5. **Adobe와 연결한다.** 사용자가 Premiere에서 저장된 로컬 프로젝트, 사용할 시퀀스, **Window → UXP Plugins → Premiere UXP MCP** 패널을 열도록 안내한다. 최초 Adobe `shell.openPath` 동의가 뜨면 사용자가 승인한다. Windows는 `installer/connect.ps1`, macOS는 `Connect.command`를 실행한다. `artifacts/install/connection.json`이 `PASS`인지 확인한다. 이 검사는 연결과 패널 버전·모드·현재 설치 경로를 대조하며 시퀀스를 변경하지 않는다. 실패하면 [복구 런북](docs/operator-runbook.md)을 따른다.
-6. **클라이언트에서 확인한다.** 선택한 클라이언트를 다시 연결하거나 새 세션을 열어 `premiere` MCP와 스킬 4개가 검색되는지 확인한다. Claude Code는 `claude mcp get premiere` 및 `/mcp`로 실제 적용된 정의를 확인한다. Antigravity는 MCP Servers에서 `premiere`를 다시 시작하고(CLI는 `/mcp`로 다시 읽음) 새 대화를 연다. 작업 공간의 `.agents/mcp_config.json`에 같은 이름의 항목이 있으면 그 작업 공간에서는 그 항목이 적용될 수 있다. 같은 이름의 프로젝트/로컬 설정이나 조직 정책이 사용자 설정보다 우선할 수 있다. `tools/list`, `resources/list/read`, `get_agent_context`, `premiere_ping`, `get_mutation_recovery`를 확인한다. 현재 프로젝트·시퀀스와 `premiere.deployment.panelVersion`, `panelMode: agent`, `localScratchRoot`를 설치 파일 및 경로와 대조한다. 연결 확인을 위해 임의 편집·프로젝트 복제·저장을 하지 않는다.
+6. **클라이언트에서 확인한다.** 선택한 클라이언트를 다시 연결하거나 새 세션을 열어 `premiere` MCP와 스킬 5개가 검색되는지 확인한다. Claude Code는 `claude mcp get premiere` 및 `/mcp`로 실제 적용된 정의를 확인한다. Antigravity는 MCP Servers에서 `premiere`를 다시 시작하고(CLI는 `/mcp`로 다시 읽음) 새 대화를 연다. 작업 공간의 `.agents/mcp_config.json`에 같은 이름의 항목이 있으면 그 작업 공간에서는 그 항목이 적용될 수 있다. 같은 이름의 프로젝트/로컬 설정이나 조직 정책이 사용자 설정보다 우선할 수 있다. `tools/list`, `resources/list/read`, `get_agent_context`, `premiere_ping`, `get_mutation_recovery`를 확인한다. 현재 프로젝트·시퀀스와 `premiere.deployment.panelVersion`, `panelMode: agent`, `localScratchRoot`를 설치 파일 및 경로와 대조한다. 연결 확인을 위해 임의 편집·프로젝트 복제·저장을 하지 않는다.
 
 최종 보고는 **설치 / MCP 실제 연결 / 스킬 파일 설치 및 실제 검색 / 편집 검증**을 각각 `PASS`, `PARTIAL`, `FAIL`, `UNVERIFIED`, `UNSUPPORTED`로 표시한다. 파일 병합이나 fixture 테스트만으로 다른 PC의 Premiere 설치·편집이 검증됐다고 보고하지 않는다.
+
+설치·연결·실행 중 오류가 나면 Setup·Connect 및 Premiere 패널이 에러 로그가 포함된 수리 프롬프트를 준비하며, `local-agent-bridge`가 연결된 PC에서는 바로 에이전트에 수리 요청을 전달하거나 클립보드 복사 아이콘으로 프롬프트를 붙여넣을 수 있다. 에이전트는 먼저 사용자를 위해 로컬 원인(설정·연결·저장소 코드 결함)을 수정·검증한 뒤, 동봉된 [오류 수리·Git 리포트 스킬](skills/USER-premiere-fix-errors-git/SKILL.md)에 따라 에이전트 앱 안에서 사용자에게 물어 동의한 경우에만 마스킹된 GitHub 이슈 리포트 또는 별도 `fix/error-*`·`report/error-*` 브랜치를 푸시한다. `main` 직접 푸시나 개인 경로·토큰 포함은 금지한다.
 
 ## 수동 재등록과 개발 경로
 

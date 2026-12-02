@@ -9,7 +9,7 @@ import { agentContextWithPlacement } from './agent-context-discovery.js';
 
 const pin = { expectedProjectId: z.string().min(1).optional(), expectedSequenceId: z.string().min(1).optional() };
 const page = { offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0), limit: z.number().int().min(1).max(100, 'Use limit:100 or less, then page.nextOffset/nextCursor').default(20),
-  ids: z.array(z.string().min(1)).min(1).max(100).optional(), nameContains: z.string().max(500).optional() };
+  ids: z.array(z.string().min(1)).min(1).optional(), nameContains: z.string().max(500).optional() };
 const timelineQuery = z.object({ ...targetInputs, ...page,
   limit: page.limit.describe("Clips per page: default 20, maximum 100; maximum 20 when includeEffects or includeSourceMetadata is true. Continue with page.nextOffset while page.hasMore is true."),
   mediaType: z.enum(["video", "audio"]).optional(), trackIndex: z.number().int().nonnegative().optional(),

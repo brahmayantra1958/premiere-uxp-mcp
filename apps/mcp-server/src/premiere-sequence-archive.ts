@@ -54,7 +54,7 @@ export function assertCaptionStyleTarget(target:CaptionStyleTarget):void{
   };
   if(target.items!==undefined){
     if(target.fontPostScriptName!==undefined||target.fontSize!==undefined)throw Error('CAPTION_STYLE_MODES_CONFLICT');
-    if(!Array.isArray(target.items)||target.items.length<1||target.items.length>1000)throw Error('INVALID_CAPTION_STYLE_ITEMS');
+    if(!Array.isArray(target.items)||target.items.length<1)throw Error('INVALID_CAPTION_STYLE_ITEMS');
     const indexes=new Set<number>();
     for(const item of target.items){
       if(Object.keys(item).some(key=>!['itemIndex','expectedStartTicks','expectedEndTicks','fontPostScriptName','fontSize','fillColor'].includes(key)))throw Error('UNSUPPORTED_CAPTION_CUE_STYLE_FIELD');
@@ -168,9 +168,17 @@ function assertTrackRemovalOwnership(xml: string, before: SequenceArchiveSnapsho
   return audioInlet === undefined ? {} : { audioInlet };
 }
 
+/** Premiere omits the Tracks list from a group that has no tracks: a sequence
+ * without caption tracks saves its caption group as
+ * `<TrackGroup><FrameRate/><NextTrackID/></TrackGroup>` (2026-11-15 saved
+ * project, 49 of 50 sequences). Only that absence inside the group's own
+ * TrackGroup element means zero tracks; any other unparsed form fails closed. */
 function trackReferences(group: string): Array<{ index: number; uid: string; raw: string }> {
   const tracks = /<Tracks\b[^>]*>([\s\S]*?)<\/Tracks>/.exec(group)?.[1];
-  if (tracks == null) throw new Error("PROJECT_ARCHIVE_TRACK_LIST_NOT_FOUND");
+  if (tracks == null) {
+    if (/<TrackGroup\b[^>]*>[\s\S]*?<\/TrackGroup>/.test(group) && !/<Tracks\b/.test(group)) return [];
+    throw new Error("PROJECT_ARCHIVE_TRACK_LIST_NOT_FOUND");
+  }
   return [...tracks.matchAll(/<Track\b([^>]*)\/>/g)].map((match) => ({
     index: Number(attr(match[1] ?? "", "Index")),
     uid: attr(match[1] ?? "", "ObjectURef"),

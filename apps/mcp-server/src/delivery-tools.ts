@@ -12,7 +12,7 @@ import type { PathPolicy } from "./path-policy.js";
 
 export function registerDeliveryTools(server: McpServer, bridge: HostBridge, host: HostExecutor, paths: PathPolicy): void {
   server.registerTool("export_sequence", {
-    description: "Export the exact pinned sequence to a new allowed local artifact and verify media with ffprobe. Requires delivery profile and an export request; preserve the editable project and original sources. Metadata verification does not assess composition or audio quality.",
+    description: "Export the exact pinned sequence to a new allowed local artifact and verify media with ffprobe. Requires delivery profile and an export request; preserve the editable project and original sources. The call waits up to 300 s for Premiere to finish encoding, then verifies the file; an export that runs longer returns UNVERIFIED: inspect the file, never replay. Metadata verification does not assess composition or audio quality.",
     inputSchema: { ...targetInputs, outputPath: z.string(), presetPath: z.string(), exportFull: z.boolean().default(true), operationId },
   }, async ({ outputPath, presetPath, exportFull, operationId: id , ...targetPins }) => {
     try { return result(await host.mutate("export_sequence", { ...targetPins, outputPath: writePathForRole(paths, outputPath, "output"), presetPath: paths.authorizeRead(presetPath).path, exportFull }, id)); }

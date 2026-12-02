@@ -80,3 +80,17 @@ describe('explicit local media without per-folder registration', () => {
     }
   });
 });
+
+describe('import_media stillFrameRate pass-through (2026-11-06 agent-bridge #7)', () => {
+  it.each([30, 'sequence'] as const)('forwards stillFrameRate %s to the host only when given', async stillFrameRate => {
+    const handlers = new Map<string, any>();
+    const server: any = { registerTool: (key: string, _schema: unknown, run: any) => handlers.set(key, run) };
+    const host: any = { mutate: vi.fn(async () => ({ status: 'pass' })) };
+    registerProjectMediaTools(server, host, policy);
+    const filePaths = [path.join(media, 'video.mp4')];
+    await handlers.get('import_media')({ expectedProjectId: 'p', filePaths, stillFrameRate });
+    expect(host.mutate).toHaveBeenLastCalledWith('import_media', expect.objectContaining({ filePaths, stillFrameRate }), undefined);
+    await handlers.get('import_media')({ expectedProjectId: 'p', filePaths });
+    expect(host.mutate.mock.calls.at(-1)![1]).not.toHaveProperty('stillFrameRate');
+  });
+});

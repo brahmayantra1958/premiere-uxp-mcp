@@ -31,14 +31,20 @@ export function frameTicksFromRate(fps:unknown):string|undefined {
   return undefined;
 }
 
-/** Snap requested ticks to the frame grid when they sit within float noise
- * (at most 1/1000 frame) of a boundary, e.g. 5.333333 s for frame 160 at 30 fps.
- * Returns null when the time falls between frames, so callers can refuse it
- * before dispatch instead of letting Premiere truncate it a frame short. */
+/** Decimal noise of a frame time: within 1/10000 frame of a boundary, which
+ * covers 6 decimals up to 120 fps (5.333333 s is 159.99999 frames at 30 fps).
+ * Subclip snapping and placement prediction share it so they always agree.
+ * A real 5.372 s audio file at 29.97 fps (0.000999 frame short of 161) stays
+ * outside it, and Premiere does floor that one to 160 frames. */
+export const FRAME_NOISE_DIVISOR=10000n;
+
+/** Snap requested ticks to the frame grid when they sit within decimal noise
+ * of a boundary. Returns null when the time falls between frames, so callers
+ * can refuse it before dispatch instead of letting Premiere truncate it. */
 export function snapTicksToFrameGrid(ticks:string,frameTicks:string):{ticks:string;frame:string;snapped:boolean}|null {
   const value=BigInt(ticks),frame=BigInt(frameTicks),nearest=BigInt(nearestFrameTicks(value,frame));
   const distance=value>nearest?value-nearest:nearest-value;
-  if(distance*1000n>frame)return null;
+  if(distance*FRAME_NOISE_DIVISOR>frame)return null;
   return {ticks:nearest.toString(),frame:(nearest/frame).toString(),snapped:distance!==0n};
 }
 

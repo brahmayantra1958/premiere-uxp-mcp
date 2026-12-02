@@ -457,3 +457,38 @@ describe("Premiere sequence archive editing", () => {
     }
   });
 });
+
+/** Premiere's saved form for a sequence without caption tracks: the caption
+ * group keeps its TrackGroup element but has no Tracks list (2026-11-15). */
+const savedEmptyCaptionGroup = '<DataTrackGroup ObjectID="cg" Version="1"><TrackGroup Version="1"><FrameRate>8475667200</FrameRate><NextTrackID>1</NextTrackID></TrackGroup></DataTrackGroup>';
+function withCaptionGroup(group: string): string {
+  return fixture()
+    .replace(/<DataTrackGroup ObjectID="cg">[\s\S]*?<\/DataTrackGroup>/, group)
+    .replace(/<CaptionDataClipTrack\b[\s\S]*?<\/CaptionDataClipTrack>\n?/g, "")
+    .replace(/<CaptionDataClipTrackItem\b[\s\S]*?<\/CaptionDataClipTrackItem>\n?/, "")
+    .replace(/<Block ObjectID="4">[\s\S]*?<\/Block>\n?/, "");
+}
+
+describe("track groups saved without a Tracks list", () => {
+  it("reads a sequence without caption tracks as zero caption tracks", () => {
+    const snapshot = inspectPremiereSequenceArchive(withCaptionGroup(savedEmptyCaptionGroup), "WORKING__TEST");
+    expect(snapshot.sequenceUid).toBe("sequence-uid");
+    expect(snapshot.trackCounts).toEqual({ video: 2, audio: 2, caption: 0 });
+    expect(snapshot.tracks.map((item) => item.uid)).toEqual(["v0", "v1", "a0", "a1"]);
+    expect(snapshot.totalItems).toBe(2);
+  });
+
+  it("still removes an empty video track and leaves that caption group unchanged", () => {
+    const result = removeEmpty(withCaptionGroup(savedEmptyCaptionGroup), "video");
+    expect(result.after.trackCounts).toEqual({ video: 1, audio: 2, caption: 0 });
+    expect(result.xml).toContain(savedEmptyCaptionGroup);
+  });
+
+  it("fails closed on an unpaired Tracks list or a group without its TrackGroup element", () => {
+    const unpaired = '<DataTrackGroup ObjectID="cg"><TrackGroup Version="1"><Tracks Version="1"><Track Index="0" ObjectURef="c0"/></TrackGroup></DataTrackGroup>';
+    const noTrackGroup = '<DataTrackGroup ObjectID="cg" Version="1"><NextTrackID>1</NextTrackID></DataTrackGroup>';
+    for (const group of [unpaired, noTrackGroup]) {
+      expect(() => inspectPremiereSequenceArchive(withCaptionGroup(group), "WORKING__TEST")).toThrow("PROJECT_ARCHIVE_TRACK_LIST_NOT_FOUND");
+    }
+  });
+});

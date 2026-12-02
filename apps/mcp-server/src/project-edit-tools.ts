@@ -9,6 +9,7 @@ import { createProxy, planProxy } from "./media.js";
 import { parsePremiereTranscript, premiereTranscriptSchema } from "./premiere-transcript.js";
 import { operationId, removableTrack, nativeCaptionStyle } from "./tool-inputs.js";
 import { result, failure, writePathForRole, readPathForRole } from "./tool-values.js";
+import { mutateBatch } from "./batch-parts.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { HostExecutor } from "./host-executor.js";
 import type { PathPolicy } from "./path-policy.js";
@@ -100,7 +101,7 @@ export function registerProjectStructureTools(server: McpServer, host: HostExecu
       expectedProjectPath: z.string().min(1),
       expectedSequenceName: z.string().min(1),
       expectedSequenceUid: z.string().uuid(),
-      removeTracks: z.array(removableTrack).max(64).default([]),
+      removeTracks: z.array(removableTrack).default([]),
       trackRemovalRoute: z.enum(["archive", "native"]).default("archive"),
       captionStyle: nativeCaptionStyle.optional(),
       operationId,
@@ -133,24 +134,25 @@ export function registerProjectMediaTools(server: McpServer, host: HostExecutor,
 
   server.registerTool("rename_project_items", {
     description: "Rename project-panel bins, clips, or sequences by stable project-item ID and verify every new name.",
-    inputSchema: { ...targetInputs, renames: z.array(z.object({ projectItemId: z.string().min(1), name: z.string().min(1) })).min(1).max(100), operationId },
-  }, async ({ operationId: id,...args }) => result(await host.mutate("rename_project_items", args, id)));
+    inputSchema: { ...targetInputs, renames: z.array(z.object({ projectItemId: z.string().min(1), name: z.string().min(1) })).min(1), operationId },
+  }, async ({ operationId: id,...args }) => result(await mutateBatch(host, "rename_project_items", args, "renames", id)));
 
   server.registerTool("move_project_items", {
     description: "Move explicit project-panel items into a target bin and verify their parent IDs after the transaction.",
-    inputSchema: { ...targetInputs, projectItemIds: z.array(z.string().min(1)).min(1).max(100), targetBinId: z.string().min(1), operationId },
-  }, async ({ operationId: id,...args }) => result(await host.mutate("move_project_items", args, id)));
+    inputSchema: { ...targetInputs, projectItemIds: z.array(z.string().min(1)).min(1), targetBinId: z.string().min(1), operationId },
+  }, async ({ operationId: id,...args }) => result(await mutateBatch(host, "move_project_items", args, "projectItemIds", id)));
 
   server.registerTool("set_project_item_labels", {
     description: "Set Premiere project-item label colors by index 0 through 14 and verify each label value.",
-    inputSchema: { ...targetInputs, labels: z.array(z.object({ projectItemId: z.string().min(1), colorLabelIndex: z.number().int().min(0).max(14) })).min(1).max(100), operationId },
-  }, async ({ labels, operationId: id , ...targetPins }) => result(await host.mutate("set_project_item_labels", { ...targetPins, labels }, id)));
+    inputSchema: { ...targetInputs, labels: z.array(z.object({ projectItemId: z.string().min(1), colorLabelIndex: z.number().int().min(0).max(14) })).min(1), operationId },
+  }, async ({ labels, operationId: id , ...targetPins }) => result(await mutateBatch(host, "set_project_item_labels", { ...targetPins, labels }, "labels", id)));
 
   server.registerTool("import_media", {
-    description: "Import explicitly listed absolute media paths from any local folder or NAS share, without per-project sourceRoots registration. Sources remain read-only. Extension and link/junction checks apply, including SRT. Never scans an entire NAS root or broadens write permission.",
-    inputSchema: { ...targetInputs, expectedProjectId:z.string().min(1), filePaths: z.array(z.string().min(1)).min(1).max(100), binId: z.string().optional(), operationId },
-  }, async ({ filePaths, binId, expectedProjectId, operationId: id , ...targetPins }) => {
-    try { return result(await host.mutate("import_media", { ...targetPins, expectedProjectId,filePaths: filePaths.map((value) => paths.authorizeRead(value).path), binId }, id)); }
+    description: "Import explicitly listed absolute media paths from any local folder or NAS share, without per-project sourceRoots registration. Sources remain read-only. Extension and link/junction checks apply, including SRT. Never scans an entire NAS root or broadens write permission. Premiere interprets stills at its default rate (often 29.97 fps), so a 2.5 s subclip of a PNG falls between frames on a 30 fps sequence; pass stillFrameRate (a number, or \"sequence\" for the target sequence's rate) to reinterpret the stills this call imports, with readback. Stills already in the project are left as they are and reported.",
+    inputSchema: { ...targetInputs, expectedProjectId:z.string().min(1), filePaths: z.array(z.string().min(1)).min(1), binId: z.string().optional(),
+      stillFrameRate: z.union([z.number().positive().max(240), z.literal("sequence")]).optional(), operationId },
+  }, async ({ filePaths, binId, stillFrameRate, expectedProjectId, operationId: id , ...targetPins }) => {
+    try { return result(await mutateBatch(host, "import_media", { ...targetPins, expectedProjectId,filePaths: filePaths.map((value) => paths.authorizeRead(value).path), binId, ...(stillFrameRate !== undefined ? { stillFrameRate } : {}) }, "filePaths", id)); }
     catch (error) { return failure(error); }
   });
 

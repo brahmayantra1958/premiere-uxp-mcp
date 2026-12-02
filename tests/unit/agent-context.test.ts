@@ -243,11 +243,12 @@ describe("bounded agent inspection", () => {
     expect(f.hydrate).not.toHaveBeenCalled();
   });
 
-  it("reports scan limits, never claiming completeness after a bounded scan", async () => {
+  it("scans every clip past the former 1000-clip cap before reporting a complete page", async () => {
+    // 2026-11-16: reads have no count cap; scanTruncated stays false for compatibility.
     const f = fixture(1001);
     const result = await f.agent.queryTimeline({ ids: ["absent"] });
     expect(result.items).toEqual([]);
-    expect(result.page).toMatchObject({ scannedItemCount: 1000, scanTruncated: true, hasMore: false });
+    expect(result.page).toMatchObject({ scannedItemCount: 1001, scanTruncated: false, hasMore: false });
   });
 
   it("validates pure bounds and exact timeline IDs", () => {

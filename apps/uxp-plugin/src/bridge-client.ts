@@ -1,6 +1,6 @@
 import {commandEditTarget} from "./command-edit-target.js";
 import {isJobPreservationRead} from '@premiere-uxp/contracts/read-purpose';
-import type { BridgeAuthentication, BridgeAuthRequest, BridgeAuthResponse, BridgeRequest, BridgeResponse } from "./wire.js";
+import type { AgentBridgeStatus, BridgeAuthentication, BridgeAuthRequest, BridgeAuthResponse, BridgeRequest, BridgeResponse } from "./wire.js";
 import { normalizeLocalBridgeUrl } from "./bridge-url.js";
 import type { TaskEvent } from "./task-activity.js";
 import type { NativeWorkPanel, NativeProjectItemTarget } from "@premiere-uxp/contracts/panel-work";
@@ -111,6 +111,24 @@ export class BridgeClient {
     });
   }
   private projectSelectionProtocol=false;
+  private agentRepairProtocol=false;
+  private agentBridgeStatus:AgentBridgeStatus={available:false,apps:[],preferredApp:null};
+  getAgentBridgeState():AgentBridgeStatus & {connected:boolean;repairSupported:boolean} {
+    return {
+      connected:this.authenticated && Boolean(this.socket),
+      repairSupported:this.agentRepairProtocol,
+      ...this.agentBridgeStatus,
+    };
+  }
+  requestAgentRepair(payload:Record<string,unknown>):Promise<Record<string,unknown>> {
+    if(!this.authenticated||!this.socket||!this.agentRepairProtocol)return Promise.resolve({status:"UNAVAILABLE",reason:"MCP bridge is not connected"});
+    const id=`repair:${Date.now()}:${++this.visibilityIndex}`;
+    return new Promise(resolve=>{
+      const timer=setTimeout(()=>{this.visibility.delete(id);resolve({status:"FAILED",reason:"Repair request timed out"});},22000);
+      this.visibility.set(id,{resolve,timer});
+      this.socket!.send(JSON.stringify({version:1,type:"agent_repair_request",id,payload}));
+    });
+  }
   requestProjectSelection(parentId:string,target:NativeProjectItemTarget):Promise<Record<string,unknown>> {
     if(!this.authenticated||!this.socket||!this.projectSelectionProtocol)return Promise.resolve({status:"unsupported",reason:"Project selection requires the updated owner runtime and approved helper"});
     const id=`${parentId}:project:${++this.visibilityIndex}`;
@@ -298,6 +316,8 @@ export class BridgeClient {
     this.effectNativeSampleProtocol=false;
     this.effectNativeTimeProtocol=0;
     this.projectSelectionProtocol=false;
+    this.agentRepairProtocol=false;
+    this.agentBridgeStatus={available:false,apps:[],preferredApp:null};
     for(const request of this.visibility.values()){clearTimeout(request.timer);request.resolve({status:"unverified",reason:"Panel disconnected during native visibility"});}
     this.visibility.clear();
   }
@@ -322,6 +342,10 @@ export class BridgeClient {
       this.effectNativeSampleProtocol=value.effectNativeSampleProtocol===1;
       this.effectNativeTimeProtocol=value.effectNativeTimeProtocol===2?2:value.effectNativeTimeProtocol===1?1:0;
       this.projectSelectionProtocol=value.projectSelectionProtocol===1;
+      this.agentRepairProtocol=value.agentRepairProtocol===1;
+      this.agentBridgeStatus=value.agentBridge&&typeof value.agentBridge.available==="boolean"
+        ? {available:value.agentBridge.available,apps:Array.isArray(value.agentBridge.apps)?value.agentBridge.apps:[],preferredApp:value.agentBridge.preferredApp??null}
+        : {available:false,apps:[],preferredApp:null};
       this.clearAuthenticationTimer();
       this.authenticated = true;
       this.status("connected");
@@ -370,7 +394,7 @@ export class BridgeClient {
     let response: BridgeResponse;
     const announce = shouldLogBridgeCommand(request.command);
     if (announce) this.log(`Running ${request.command}…`);
-    if (announce) this.publishTask({ phase: "started", id: request.id, command: request.command, startedAt: Date.now() });
+    if (announce) this.publishTask({ phase: "started", id: request.id, command: request.command, startedAt: Date.now(), ...(request.agentClient ? { agentClient: request.agentClient } : {}) });
     try {
       const result = await this.dispatch(request);
       response = { version: 1, id: request.id, ok: true, result, durationMs: performance.now() - started };

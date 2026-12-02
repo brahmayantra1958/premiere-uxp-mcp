@@ -5,8 +5,12 @@ import { normalizeLocalPath, pathIsWithin } from '@premiere-uxp/contracts/local-
 /** Absolute root from this installation's local sidecar, never a public build. */
 export const LOCAL_SCRATCH_ROOT = deployment.scratchRoot;
 export const WORKING_SEQUENCE_PREFIX = "WORKING__";
-export const PROJECT_ITEM_LIMIT = 500;
-export const TRACK_ITEM_LIMIT = 1_000;
+/** Reads have no item-count cap (2026-11-16 user request: "500개 제한 이런 개수도
+ * 없애고 싶어"). Project items and timeline clips are read to the end; bounded
+ * queries page with continuation instead. The snapshot contract still requires a
+ * positive integer limit field, so snapshots report this value and false
+ * truncation flags. */
+export const UNBOUNDED_ITEM_LIMIT = Number.MAX_SAFE_INTEGER;
 
 export type AnyRecord = Record<string, any>;
 

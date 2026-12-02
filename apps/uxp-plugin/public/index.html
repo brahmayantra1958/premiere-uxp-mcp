@@ -3,60 +3,122 @@
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="stylesheet" href="styles.css" /></head>
 <body>
   <main id="panel" class="panel-shell" aria-label="Premiere MCP">
-    <header class="app-bar"><div><h1>Premiere MCP</h1><p>Codex 에이전트 연결</p></div><button id="settingsButton" class="button button--secondary" type="button">설정</button></header>
-    <section class="connection-section" aria-label="MCP 연결">
-      <div class="connection-controls"><div class="port-field"><label for="serverPort">포트 번호</label><input id="serverPort" value="8099" readonly aria-describedby="portHelp" /></div><button id="connectButton" class="button" type="button">연결</button></div>
-      <div class="connection-status"><span id="premiereStatusDot" class="status-dot" aria-hidden="true"></span><strong id="statusBadge" role="status">연결 확인 중</strong></div>
-      <p id="connectionMode" class="help">프로젝트 확인 중</p><p id="portHelp" class="help">localhost · 로컬 MCP 서버</p>
-    </section>
-    <section class="context-bar" aria-label="현재 프로젝트"><span id="premiereContextText">프로젝트 확인 중…</span><button id="refreshContextButton" class="text-button" type="button">새로고침</button></section>
-    <section class="tasks-section" aria-labelledby="tasksTitle"><div class="section-heading"><h2 id="tasksTitle">작업 목록 <span id="taskCount">0</span></h2><button id="clearTasksButton" class="text-button" type="button">완료 기록 지우기</button></div><p class="help">새 작업이 위에 표시됩니다 · 최근 100개</p><div id="taskEmpty" class="empty-state"><strong>작업 대기 중</strong><p>에이전트가 실행한 MCP 작업이 여기에 표시됩니다.</p></div><div id="taskList" class="task-list" role="list" aria-label="MCP 작업 목록"></div></section>
-  </main>
-  <section id="settingsDialog" class="panel-shell settings-page" aria-labelledby="settingsTitle" hidden>
-    <header class="app-bar"><h1 id="settingsTitle">연결 설정</h1><button id="closeSettingsButton" class="button button--secondary" type="button">닫기</button></header>
-    <div class="settings-body">
-      <section class="settings-section"><h2>로컬 연결</h2><label for="pairingToken">일회용 페어링 토큰</label><input id="pairingToken" type="password" autocomplete="off" spellcheck="false" /><p class="help">저장된 연결은 자동으로 사용합니다. 최초 연결에만 로컬 서버의 일회 승인이 필요합니다.</p><div class="settings-actions"><button id="pairButton" class="button" type="button">연결</button><button id="forgetButton" class="button button--secondary" type="button" disabled>저장 연결 삭제</button></div></section>
-      <section class="settings-section"><h2>연결 정보</h2><p>패널 <strong id="panelVersion">—</strong></p><p>Premiere <span id="premiereVersion">—</span> · UXP <span id="uxpVersion">—</span></p><p id="projectName">—</p><p id="sequenceName" hidden>—</p><pre id="activityLog" class="connection-log" aria-label="최근 연결 진단"></pre></section>
+    <header class="app-bar">
+      <button id="connectButton" class="conn-switch" type="button" role="switch" aria-checked="false" aria-label="Premiere 로컬 연결 스위치" data-tip="Premiere 로컬 연결 전환">
+        <span class="conn-switch-track"><span class="conn-switch-knob"></span></span>
+        <span id="premiereStatusDot" class="status-dot" aria-hidden="true"></span>
+        <span id="statusBadge" class="sr-only" role="status">연결 확인 중</span>
+      </button>
+      <div id="agentFilterBar" class="agent-cluster" role="toolbar" aria-label="연결된 AI 에이전트 필터">
+        <button id="filterAgentCodex" class="agent-pill agent-pill--codex" type="button" aria-pressed="false" aria-label="Codex 작업만 보기" data-tip="Codex (ChatGPT) · 클릭하여 필터"></button>
+        <button id="filterAgentClaude" class="agent-pill agent-pill--claude" type="button" aria-pressed="false" aria-label="Claude 작업만 보기" data-tip="Claude Code · 클릭하여 필터"></button>
+        <button id="filterAgentGemini" class="agent-pill agent-pill--gemini" type="button" aria-pressed="false" aria-label="Gemini 작업만 보기" data-tip="Gemini (Antigravity) · 클릭하여 필터"></button>
+      </div>
+      <div class="head-tools">
+        <button id="autoFollowButton" class="icon-tool-btn" type="button" aria-pressed="true" aria-label="작업 위치 자동 따라가기" data-tip="작업 위치 자동 따라가기 (켜짐)"></button>
+        <button id="groupTasksButton" class="icon-tool-btn" type="button" aria-pressed="true" aria-label="시퀀스 묶음으로 보기" data-tip="시퀀스 포함 구조로 묶어 보기"></button>
+        <button id="settingsButton" class="icon-tool-btn" type="button" aria-label="연결 설정 및 진단" data-tip="연결 상태 및 진단 설정"></button>
+      </div>
+    </header>
+
+    <div id="pairingBanner" class="pairing-banner" hidden>
+      <span id="pairingBannerText">로컬 연결 승인 대기</span>
+      <button id="quickPairButton" class="button button--small" type="button" data-tip="저장된 로컬 연결 다시 확인">연결 확인</button>
     </div>
-  </section>
-    <section id="maskPromptDialog" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="maskPromptTitle" tabindex="-1" hidden>
-      <div class="dialog-shell modal-card mask-prompt-dialog">
-        <header class="dialog-header">
-          <div>
-            <p class="eyebrow">OBJECT MASK</p>
-            <h2 id="maskPromptTitle">객체 선택</h2>
-            <p id="maskPromptMeta" class="mask-prompt-meta">프레임 준비 중</p>
-          </div>
-          <button id="maskPromptClose" class="icon-button" type="button" aria-label="객체 선택 취소" title="닫기">
-            <span class="button-glyph button-glyph--close" aria-hidden="true">×</span>
-          </button>
-        </header>
-        <div class="mask-prompt-body">
-          <div class="mask-prompt-toolbar" role="toolbar" aria-label="객체 선택 도구">
-            <button id="maskPromptPositive" class="button button--secondary" type="button" aria-pressed="true">+ 포함</button>
-            <button id="maskPromptNegative" class="button button--secondary" type="button" aria-pressed="false">− 제외</button>
-            <button id="maskPromptBox" class="button button--secondary" type="button" aria-pressed="false">박스</button>
-            <button id="maskPromptUndo" class="button button--quiet" type="button">실행 취소</button>
-            <button id="maskPromptClear" class="button button--quiet" type="button">지우기</button>
-          </div>
-          <p class="help">포인트를 찍거나, 박스 모드에서 두 모서리를 차례로 선택하세요. 좌표는 이 이미지의 원본 픽셀로 저장됩니다.</p>
-          <div id="maskPromptStage" class="mask-prompt-stage" aria-label="객체를 지정할 프레임">
-            <img id="maskPromptImage" alt="Premiere에서 캡처한 객체 마스크 기준 프레임" />
-            <div id="maskPromptMarks" class="mask-prompt-marks" aria-hidden="true"></div>
-          </div>
-          <div class="mask-prompt-summary">
-            <span id="maskPromptCount">포인트 0개</span>
-            <span id="maskPromptError" class="inline-error" role="alert"></span>
-          </div>
-        </div>
-        <footer class="mask-prompt-footer">
-          <button id="maskPromptCancel" class="button button--secondary" type="button">취소</button>
-          <button id="maskPromptConfirm" class="button" type="button">이 객체 사용</button>
-        </footer>
+    <div id="connectionRepairSlot" class="connection-repair-slot" hidden></div>
+
+    <section class="seq-strip" aria-label="현재 시퀀스 및 타임코드">
+      <div class="seq-row">
+        <span id="premiereContextText" class="seq-crumb-text" data-tip="현재 열린 프로젝트 및 활성 시퀀스">프로젝트 확인 중…</span>
+        <span id="panelLiveTimecode" class="live-tc" data-tip="마지막 작업 타임코드">00:00:00:00</span>
+        <button id="refreshContextButton" class="icon-mini-btn" type="button" aria-label="현재 프로젝트 새로고침" data-tip="열린 프로젝트·시퀀스 새로고침"></button>
+      </div>
+      <div id="miniTimeline" class="mini-tl" data-tip="시퀀스 내 AI 편집 분포 (핀 클릭 시 해당 위치로 점프)">
+        <div id="miniTimelineRail" class="mini-tl-rail"></div>
+        <div id="miniTimelinePlayhead" class="mini-tl-cti"></div>
       </div>
     </section>
 
+    <section class="tasks-section" aria-label="AI 편집 작업 목록">
+      <div id="taskFilterBar" class="filter-bar" role="toolbar" aria-label="트랙 종류 및 오류 필터">
+        <button id="filterAll" class="f-chip" type="button" aria-pressed="true" data-tip="전체 작업 보기">전체 <span id="taskCount" class="f-count">0</span></button>
+        <button id="filterVideo" class="f-chip f-chip--video" type="button" aria-pressed="false" aria-label="비디오 트랙 필터" data-tip="비디오(V) 트랙 작업만 보기"></button>
+        <button id="filterAudio" class="f-chip f-chip--audio" type="button" aria-pressed="false" aria-label="오디오 트랙 필터" data-tip="오디오(A) 트랙 작업만 보기"></button>
+        <button id="filterCaption" class="f-chip f-chip--caption" type="button" aria-pressed="false" aria-label="캡션 트랙 필터" data-tip="캡션(C) 자막 작업만 보기"></button>
+        <button id="filterErrors" class="f-chip f-chip--err" type="button" aria-pressed="false" aria-label="오류 작업 필터" data-tip="실패·미검증 작업만 보기"></button>
+        <span class="f-spacer"></span>
+        <button id="clearTasksButton" class="icon-mini-btn" type="button" aria-label="완료 기록 지우기" data-tip="완료된 작업 기록 비우기"></button>
+      </div>
+      <div id="taskEmpty" class="empty-state"><strong>대기 중</strong></div>
+      <div id="taskList" class="task-list" role="list" aria-label="MCP 작업 목록"></div>
+    </section>
+  </main>
 
+  <section id="settingsDialog" class="panel-shell settings-page" aria-labelledby="settingsTitle" hidden>
+    <header class="app-bar">
+      <h1 id="settingsTitle">연결 진단 및 설정</h1>
+      <button id="closeSettingsButton" class="button button--secondary" type="button">닫기</button>
+    </header>
+    <div class="settings-body">
+      <section class="settings-section">
+        <h2>로컬 연결</h2>
+        <p id="connectionMode" class="diag-status">프로젝트 확인 중</p>
+        <label for="serverPort">로컬 브리지 포트</label>
+        <input id="serverPort" value="8099" readonly />
+        <label for="pairingToken">일회용 페어링 토큰</label>
+        <input id="pairingToken" type="password" autocomplete="off" spellcheck="false" />
+        <div class="settings-actions">
+          <button id="pairButton" class="button" type="button">연결</button>
+          <button id="forgetButton" class="button button--secondary" type="button" disabled>인증 초기화</button>
+        </div>
+      </section>
+      <section class="settings-section">
+        <h2>호스트 정보</h2>
+        <p>패널 <strong id="panelVersion">—</strong> · Premiere <span id="premiereVersion">—</span> · UXP <span id="uxpVersion">—</span></p>
+        <p id="projectName">—</p>
+        <p id="sequenceName" hidden>—</p>
+        <pre id="activityLog" class="connection-log" aria-label="최근 연결 진단"></pre>
+      </section>
+    </div>
+  </section>
+
+  <section id="maskPromptDialog" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="maskPromptTitle" tabindex="-1" hidden>
+    <div class="dialog-shell modal-card mask-prompt-dialog">
+      <header class="dialog-header">
+        <div>
+          <p class="eyebrow">OBJECT MASK</p>
+          <h2 id="maskPromptTitle">객체 선택</h2>
+          <p id="maskPromptMeta" class="mask-prompt-meta">프레임 준비 중</p>
+        </div>
+        <button id="maskPromptClose" class="icon-button" type="button" aria-label="객체 선택 취소" title="닫기">
+          <span class="button-glyph button-glyph--close" aria-hidden="true">×</span>
+        </button>
+      </header>
+      <div class="mask-prompt-body">
+        <div class="mask-prompt-toolbar" role="toolbar" aria-label="객체 선택 도구">
+          <button id="maskPromptPositive" class="button button--secondary" type="button" aria-pressed="true">+ 포함</button>
+          <button id="maskPromptNegative" class="button button--secondary" type="button" aria-pressed="false">− 제외</button>
+          <button id="maskPromptBox" class="button button--secondary" type="button" aria-pressed="false">박스</button>
+          <button id="maskPromptUndo" class="button button--quiet" type="button">실행 취소</button>
+          <button id="maskPromptClear" class="button button--quiet" type="button">지우기</button>
+        </div>
+        <div id="maskPromptStage" class="mask-prompt-stage" aria-label="객체를 지정할 프레임">
+          <img id="maskPromptImage" alt="Premiere에서 캡처한 객체 마스크 기준 프레임" />
+          <div id="maskPromptMarks" class="mask-prompt-marks" aria-hidden="true"></div>
+        </div>
+        <div class="mask-prompt-summary">
+          <span id="maskPromptCount">포인트 0개</span>
+          <span id="maskPromptError" class="inline-error" role="alert"></span>
+        </div>
+      </div>
+      <footer class="mask-prompt-footer">
+        <button id="maskPromptCancel" class="button button--secondary" type="button">취소</button>
+        <button id="maskPromptConfirm" class="button" type="button">이 객체 사용</button>
+      </footer>
+    </div>
+  </section>
+
+  <div id="panelTip" class="panel-tip" aria-hidden="true"></div>
   <script src="deployment-config.js"></script>
   <script src="index.js"></script>
 </body>

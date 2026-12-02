@@ -1,6 +1,8 @@
 import type { WorkTarget } from "./work-target.js";
 import type { BridgeReadPurpose } from '@premiere-uxp/contracts/read-purpose';
 
+export type BridgeClientAgent = "codex" | "claude" | "gemini" | "other";
+
 export type BridgeRequest = {
   version: 1;
   id: string;
@@ -8,6 +10,7 @@ export type BridgeRequest = {
   args: Record<string, unknown>;
   timeoutMs: number;
   readPurpose?: BridgeReadPurpose;
+  agentClient?: BridgeClientAgent | undefined;
 };
 
 export type BridgeResponse = {
@@ -36,7 +39,15 @@ export type BridgeAuthentication =
   | { method: "project_credential"; projectId: string; credential: string }
   | { method: "local_approval"; projectId: string };
 
+export type AgentBridgeStatus = {
+  available: boolean;
+  apps: string[];
+  preferredApp: string | null;
+};
+
 export type BridgeAuthResponse = {
+  agentRepairProtocol?: 1;
+  agentBridge?: AgentBridgeStatus;
   effectChainProofProtocol?: 1;
   effectNativeSampleProtocol?: 1;
   effectNativeTimeProtocol?: 1|2;

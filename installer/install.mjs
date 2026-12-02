@@ -10,6 +10,8 @@ import { installTrackLockHelper } from './track-lock-helper.mjs';
 import os from 'node:os';
 import { CLIENT_PROMPT, clientFromChoice, clientMenu, describeRegistration, setupOptions } from './setup-options.mjs';
 import { connectInstallation } from './connect.mjs';
+import { captureAutomaticErrorReport } from './error-report.mjs';
+import { discoverAgentBridge, saveRepairPrompt } from './agent-repair.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options=setupOptions(process.argv.slice(2),{interactive:Boolean(process.stdin.isTTY)});
@@ -112,7 +114,7 @@ try {
     writeJson(path.join(resultDirectory, 'node.json'), { executable: process.execPath });
   });
   if (!prepareOnly) step('Install UXP package through Adobe', () => run(adobeInstaller(), [process.platform === 'win32' ? '/install' : '--install', path.join(resultDirectory, 'PremiereUXPMCP.ccx')]));
-  if(!prepareOnly)step('Register selected MCP clients and four bundled skills',()=>{
+  if(!prepareOnly)step('Register selected MCP clients and five bundled skills',()=>{
     receipt.clients=registerClients({root,node:process.execPath,...options,apply:true});
     if(receipt.clients.status==='CONFLICT')throw Error('Client/skills changed during setup; inspect client-plan.json and retry registration separately');
   });
@@ -128,7 +130,19 @@ try {
     catch(error) {receipt.livePremiere='FAILED';receipt.connection={error:String(error)};console.error('Installed; connection still needs attention. Open the panel and retry Connect. '+error);process.exitCode=1;}
   } else if(!prepareOnly)console.log('Run Connect.cmd / Connect.command when the panel is open. Live connection and editing are UNVERIFIED.');
 } catch (error) {
-  receipt.status = 'FAILED'; receipt.error = String(error); throw error;
+  receipt.status = 'FAILED'; receipt.error = String(error);
+  const captured = captureAutomaticErrorReport({ root, phase: 'setup', error: String(error) });
+  try {
+    const savedPrompt = saveRepairPrompt(root, { phase: 'setup', status: 'failed', errorMessage: String(error) });
+    const bridge = discoverAgentBridge({ root });
+    if (captured) receipt.errorReportId = captured.reportId;
+    if (bridge.available) {
+      console.error(`Ask your AI agent to fix this via local-agent-bridge: node installer/agent-repair.mjs send (or paste ${savedPrompt.promptFile}).`);
+    } else {
+      console.error(`Repair prompt with error logs saved: ${savedPrompt.promptFile} (copy and paste into your AI agent).`);
+    }
+  } catch { /* Never mask original installer failure. */ }
+  throw error;
 } finally {
   writeJson(path.join(resultDirectory, 'receipt.json'), receipt);
   closeSync(lockHandle); unlinkSync(lock);

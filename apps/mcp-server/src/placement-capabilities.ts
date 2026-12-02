@@ -33,6 +33,7 @@ export function placementCapabilities(catalog: unknown, readError?: string) {
         'Inspect the original file and actual full insertion range; the ENTIRE temporary placement must be empty on every inserted stream, not only the final cut',
         'Use overwrite + requireEmpty + expectedMediaTypes + full expectedDurationSeconds; never use insert to shift unrelated edits',
         'For a head trim, derive the temporary timeline start so the coupled source trim lands at the requested final position; reject negative time or occupied staging',
+        'Never place the full original in a distant staging area and move_clips it past other clips: Premiere keeps a moved clip at its old place in the track clip list, then plays it black or hides it; move_clips refuses that move (MOVE_WOULD_BREAK_TRACK_ORDER)',
         'Refresh placed IDs and exact source/timeline guards, trim each supported target, verify source in/out, handles, effects/link limitations and requested frame/audio evidence',
         'No automatic execution, no cut-length derivatives, no replay after unknown completion; use approved scratch/manual editing when these conditions cannot be proved',
       ] },

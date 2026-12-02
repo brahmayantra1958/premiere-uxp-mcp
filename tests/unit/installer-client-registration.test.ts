@@ -68,7 +68,7 @@ describe('selected client registration',()=>{
     expect(preview.status).toBe('PLANNED');expect(existsSync(options.home)).toBe(false);
     const installed=registerClients({...options,client:'both',apply:true});
     expect(installed.status).toBe('PASS');
-    for(const client of installed.clients){expect(client.skillCount).toBe(4);expect(client.skillsVerified).toBe(true);}
+    for(const client of installed.clients){expect(client.skillCount).toBe(5);expect(client.skillsVerified).toBe(true);}
     expect(registerClients({...options,client:'both',apply:true}).clients.every(client=>!client.configChanged)).toBe(true);
     const claude=JSON.parse(readFileSync(path.join(options.home,'.claude.json'),'utf8'));
     expect(claude.mcpServers.premiere.env.PREMIERE_MCP_PROFILE).toBe('inspect,edit,delivery');
@@ -84,7 +84,7 @@ describe('selected client registration',()=>{
     expect(blocked.status).toBe('CONFLICT');expect(blocked.clients[0].configConflict).toBe(true);
     expect(readFileSync(locations.config,'utf8')).toBe(before);expect(existsSync(locations.skillsTarget)).toBe(false);
     const replaced=registerClients({...options,client:'gemini',apply:true,replaceClient:true}).clients[0];
-    expect(replaced).toMatchObject({status:'PASS',configChanged:true,skillCount:4,skillsVerified:true});
+    expect(replaced).toMatchObject({status:'PASS',configChanged:true,skillCount:5,skillsVerified:true});
     expect(readFileSync(replaced.backup,'utf8')).toBe(before);
     const after=JSON.parse(readFileSync(locations.config,'utf8'));
     expect(after.mcpServers.obs).toEqual({command:'node',args:['obs.js']});

@@ -14,7 +14,7 @@ export const CLIENT_PROMPT='Type a number and press Enter (Enter alone = 1): ';
 
 export function clientMenu(home) {
   return ['','Which AI app will edit Premiere for you?',
-    'Setup registers the Premiere MCP server and four Premiere editing skills',
+    'Setup registers the Premiere MCP server and five Premiere skills',
     `for the app you choose, inside your user folder (${home}).`,'',
     ...CLIENT_CHOICES.map(choice=>`  ${choice.number}  ${choice.label}${choice.note?' '.repeat(Math.max(1,24-choice.label.length))+choice.note:''}`),''].join('\n');
 }
@@ -34,16 +34,21 @@ export function describeRegistration(plan,resultDirectory) {
 
 /** Parse before downloads/builds. Preparation never touches client or Adobe state. */
 export function setupOptions(args,{interactive=false}={}) {
-  const options={prepareOnly:false,skipDependencies:false,nonInteractive:!interactive,noConnect:false,connect:false,replaceClient:false,replaceSkills:false};
+  const options={prepareOnly:false,skipDependencies:false,nonInteractive:!interactive,noConnect:false,connect:false,replaceClient:false,replaceSkills:false,console:false,gui:false};
   const values={'--client':'client','--client-config':'config','--skills-target':'skillsTarget','--native-addons':'nativeAddons'};
-  const flags={'--prepare-only':'prepareOnly','--skip-dependencies':'skipDependencies','--non-interactive':'nonInteractive','--no-connect':'noConnect','--connect':'connect','--replace-client':'replaceClient','--replace-skills':'replaceSkills','--help':'help'};
+  const flags={'--prepare-only':'prepareOnly','--skip-dependencies':'skipDependencies','--non-interactive':'nonInteractive','--no-connect':'noConnect','--connect':'connect','--replace-client':'replaceClient','--replace-skills':'replaceSkills','--console':'console','--gui':'gui','--help':'help'};
   for(let i=0;i<args.length;i++) {
     const arg=args[i];
     if(values[arg]) {if(!args[i+1]||args[i+1].startsWith('--'))throw Error('Missing value: '+arg);options[values[arg]]=args[++i];}
     else if(flags[arg])options[flags[arg]]=true;
     else throw Error('Unknown argument: '+arg);
   }
-  if(options.client&&!['codex','claude','gemini','both','none'].includes(options.client))throw Error('--client must be codex, claude, gemini, both or none');
+  const validClientOption=value=>{
+    if(['codex','claude','gemini','both','none'].includes(value))return true;
+    const parts=String(value).split(',').map(s=>s.trim()).filter(Boolean);
+    return parts.length>0&&parts.every(p=>['codex','claude','gemini'].includes(p))&&new Set(parts).size===parts.length;
+  };
+  if(options.client&&!validClientOption(options.client))throw Error('--client must be codex, claude, gemini, both or none');
   for(const key of ['config','skillsTarget','nativeAddons'])if(options[key]&&!path.isAbsolute(options[key]))throw Error(key+' must be an absolute path');
   if(options.prepareOnly&&(options.client&&options.client!=='none'||options.config||options.skillsTarget||options.replaceClient||options.replaceSkills||options.nativeAddons||options.connect))throw Error('--prepare-only cannot register clients, install add-ons or connect');
   if(options.connect&&options.noConnect)throw Error('--connect and --no-connect cannot be combined');

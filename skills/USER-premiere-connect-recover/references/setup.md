@@ -20,11 +20,11 @@ CCX와 UDT의 경쟁 복사본을 동시에 로드하지 않는다. 등록 manif
 - MCP 등록: Setup이 선택한 Codex, Claude Code 또는 Gemini(Antigravity)의 premiere 항목만 병합한다. Gemini는 ~/.gemini/config/mcp_config.json과 ~/.gemini/config/skills이다. 수동 복구는 artifacts/install/node.json의 Node로 installer/client-registration.mjs --client codex를 preview한 뒤 --apply한다. Claude Code는 --client claude, Gemini는 --client gemini. 기존 다른 서버·설정은 보존하며 unmanaged 충돌은 계획을 읽고 해당 범위 교체가 확인된 경우에만 --replace-client를 사용한다. 백업은 artifacts/client-install-backups에 남는다. Claude Code의 프로젝트/local 정의가 우선할 수 있으므로 claude mcp get premiere와 /mcp로 실제 로드 정의를 확인한다. Antigravity는 MCP Servers에서 premiere를 다시 시작한다(CLI는 /mcp). 작업 공간의 .agents/mcp_config.json에 있는 같은 이름의 항목이 그 작업 공간에서 우선할 수 있다.
 - 도구 범위: PREMIERE_MCP_PROFILE. unset은 inspect; edit는 편집, delivery는 공개 저장·닫기·열기·내보내기. Setup은 세 프로필을 생성한다. 실제 tools/list와 비교하고 필요한 범위만 사용한다.
 - 프로젝트·시퀀스: get_agent_context의 현재 ID로 지정한다. 미디어 입력은 지원 확장자의 정확한 절대경로로 읽으며 NAS/원본은 읽기 전용이다. 작품별 sourceRoots 등록은 필요 없다.
-- 스킬: 정상 Setup은 선택한 클라이언트의 개인 skills 경로에 동봉 네 폴더 전체를 설치한다. 수동/개발 경로는 preview → apply한다. SKILL.md, agents, references를 함께 유지한다. 기존 수정과 충돌하면 비교·백업 후 요청 범위의 교체만 수행한다. 설정·스킬만 복구할 때 Adobe 재설치를 반복하지 않는다.
+- 스킬: 정상 Setup은 선택한 클라이언트의 개인 skills 경로에 동봉 다섯 폴더 전체를 설치한다. 수동/개발 경로는 preview → apply한다. SKILL.md, agents, references를 함께 유지한다. 기존 수정과 충돌하면 비교·백업 후 요청 범위의 교체만 수행한다. 설정·스킬만 복구할 때 Adobe 재설치를 반복하지 않는다.
 
 ## 설치 확인
 
-1. 설치 receipt의 INSTALLED, 클라이언트별 PASS·skillCount 4·skillsVerified true와 Connect의 connection.json PASS를 각각 확인한다. FAILED/PREPARED를 설치 완료로 표시하지 않는다. 연결 실패는 설치된 파일과 구분해 표시한다.
+1. 설치 receipt의 INSTALLED, 클라이언트별 PASS·skillCount 5·skillsVerified true와 Connect의 connection.json PASS를 각각 확인한다. FAILED/PREPARED를 설치 완료로 표시하지 않는다. 연결 실패는 설치된 파일과 구분해 표시한다.
 2. get_agent_context의 현재 프로젝트·시퀀스와 premiere_ping의 panelVersion·panelMode·localScratchRoot를 현재 패키지 및 설치 루트와 대조한다. 첫 편집 전 recovery 상태를 읽는다.
 3. tools/list와 resources/list/read를 확인한다. 스킬 설치 후 목록 갱신·새 대화에서 직접 표현, 바꿔말한 설치 요청, 정상 편집이라는 비대상 요청을 확인한다. 파일 동기화와 실제 모델의 본문 로드를 구분한다.
 4. 설치·연결 확인을 위해 사용자 시퀀스를 복제·저장·변경하지 않는다. 정상 편집이 요청됐다면 편집 스킬과 fresh IDs로 이어간다.

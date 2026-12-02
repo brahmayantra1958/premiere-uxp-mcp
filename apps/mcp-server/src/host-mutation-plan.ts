@@ -9,6 +9,20 @@ import {createMutationPlan} from './mutation-plan.js';
 type HostRead=(command:string,args:Record<string,unknown>)=>Promise<unknown>;
 const effectTargetSchema=z.object(exactEffectTarget);
 
+/** Tracked host edits (host-mutation-phase.ts) that resolve the exact pinned
+ * project/sequence through mutationContext before any write and read back their
+ * own before/after state. Nothing consumed their generic plan but its audit row,
+ * yet each read every project item and effect (~340 KB, ~0.3 s) before every
+ * edit; the DMZ nested-sequence loop that crashed on 2026-11-16 10:53 ran it
+ * for nearly every step. set_track_state keeps its plan because track-state
+ * recovery reads it from the audit log; move_clip_to_track, transitions and
+ * rectangle graphics still need their server baselines. */
+export const HOST_PREFLIGHT_EDITS:ReadonlySet<string>=new Set([
+  'create_sequence','place_on_new_layer','set_timeline_item_state','trim_clips','add_markers',
+  'create_bin','rename_project_items','move_project_items','set_project_item_labels',
+  'duplicate_working_sequence','create_subclip',
+]);
+
 /** Planning adapter: navigation-producing snapshot reads receive exact identity
  * guards. Host-planned effects/save/navigation retain their narrow preflight.
  * Audit order and failure occur before the executor marks anything dispatched. */
@@ -36,13 +50,20 @@ export async function prepareHostMutation(command:string,args:Record<string,unkn
   } else if (['import_media','place_clips','split_clips','ripple_timeline','finalize_caption_import','set_track_locks'].includes(command)) {
     if(!args.expectedProjectId || (command!=='import_media' && !args.expectedSequenceId))throw Error('EXACT_EDIT_TARGET_REQUIRED');
     await audit.append({kind:'host-preflight-plan',commandId,command,args,preconditions:['Current exact project/sequence identity; source items and requested placement ranges only','Host result readback; unrelated user edits and navigation are not a baseline'],createdAt:new Date().toISOString()});
-  } else if (['clone_clips','remove_clips','insert_mogrt_caption'].includes(command)) {
+  } else if (['clone_clips','remove_clips','insert_mogrt_caption','move_clips'].includes(command)) {
     if(!args.expectedProjectId||!args.expectedSequenceId)throw Error('EXACT_EDIT_TARGET_REQUIRED');
     // These handlers capture their own complete before state under the owned
     // host queue and verify native readback. Neither server recovery nor
     // postconditions use the generic full-project/effect planning snapshot.
-    // Move/transition/rectangle paths still need their server-side baselines.
+    // move_clips also proves the exact sequence name, ticks, transitions and
+    // the moved clip's components itself. Its unused plan read every parameter
+    // of every clip (6.8 MB, ~0.7 s) before each move, which dominated the
+    // scripting load of long place/move loops (2026-11-14 crash review).
+    // move_clip_to_track/transition/rectangle paths still need server baselines.
     await audit.append({kind:'host-preflight-plan',commandId,command,args,preconditions:['Exact project/sequence, source clips or MOGRT hash, destination and bounds checked under host queue','Complete native before/after readback and preservation checks remain mandatory'],createdAt:new Date().toISOString()});
+  } else if (HOST_PREFLIGHT_EDITS.has(command)) {
+    if(!args.expectedProjectId||!args.expectedSequenceId)throw Error('EXACT_EDIT_TARGET_REQUIRED');
+    await audit.append({kind:'host-preflight-plan',commandId,command,args,preconditions:['Exact pinned project/sequence resolved by the host before any write; a mismatch is a preflight refusal','The host reads back its own before/after state; no full project/effect planning read'],createdAt:new Date().toISOString()});
   } else if (command === "save_working_project") {
     // Public saves carry only operationId. A planning inspect_project would
     // retarget V1/time zero after an audio edit even though saving has no work

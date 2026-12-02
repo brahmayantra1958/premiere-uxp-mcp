@@ -70,7 +70,7 @@ describe('guidance release and installation',()=>{
     expect(()=>validateReleaseLinks(copy)).toThrow('Unshipped release link');
   });
   it('keeps the complete guide graph portable and rejects missing references',()=>{
-    const copy=fixture();expect(validateGuidance(copy).skillCount).toBe(4);
+    const copy=fixture();expect(validateGuidance(copy).skillCount).toBe(5);
     expect(loadAgentGuidance(copy).instructions).toBe(loadAgentGuidance(root).instructions);
     const manifest=guidanceManifest(copy);
     for(const [file,hash] of Object.entries(manifest.files))expect(digest(readFileSync(path.join(copy,file)))).toBe(hash);
